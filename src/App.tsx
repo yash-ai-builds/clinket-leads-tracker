@@ -1,0 +1,236 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChartColumn, CircleQuestionMark, Cloud, CloudOff, House, List, LocateFixed, LogOut, Map as MapIcon, Settings, SquareKanban } from 'lucide-react';
+import logo from './assets/brand/clinket-logo.svg';
+import { CLOUD, supabase } from './lib/supabase';
+import { startSync } from './lib/sync';
+import Nearby from './components/Nearby';
+import { loadDataset, loadManifest } from './lib/data';
+import { loadDatasetState, useStore, type View } from './lib/store';
+import { useFiltered, useScoresSync } from './lib/useLeads';
+import Sidebar from './components/Sidebar';
+import Home from './components/Home';
+import Insights from './components/Insights';
+import MapView from './components/MapView';
+import LeadsTable from './components/LeadsTable';
+import PipelineView from './components/PipelineView';
+import LeadDrawer from './components/LeadDrawer';
+import SettingsModal from './components/SettingsModal';
+import Guide from './components/Guide';
+
+const VIEWS: { id: View; label: string; icon: typeof MapIcon; title: string }[] = [
+  { id: 'home', label: 'Today', icon: House, title: 'What to do today' },
+  { id: 'nearby', label: 'Nearby', icon: LocateFixed, title: 'Closest leads to a place, with distances' },
+  { id: 'map', label: 'Map', icon: MapIcon, title: 'All leads on a map' },
+  { id: 'leads', label: 'All leads', icon: List, title: 'Search and export the full list' },
+  { id: 'pipeline', label: 'Pipeline', icon: SquareKanban, title: 'Track who you contacted' },
+  { id: 'insights', label: 'Insights', icon: ChartColumn, title: 'Charts for planning' },
+];
+
+export default function App() {
+  const { manifest, datasetId, dataset, loading, error, view, team, me, settingsOpen, scores, guideOpen, pipeline, sidebarOpen } = useStore();
+  const set = useStore((s) => s.set);
+  const setMe = useStore((s) => s.setMe);
+
+  useEffect(() => {
+    loadManifest()
+      .then((m) => set({ manifest: m }))
+      .catch((e) => set({ error: String(e.message || e) }));
+  }, [set]);
+
+  useEffect(() => {
+    const meta = manifest.find((m) => m.id === datasetId) ?? manifest[0];
+    if (!meta) return;
+    let cancelled = false;
+    set({ loading: 0, dataset: null, scores: null, selected: null });
+    loadDataset(meta.id, (p) => !cancelled && set({ loading: p }))
+      .then((d) => {
+        if (cancelled) return;
+        const st = loadDatasetState(meta.id, meta.country);
+        useStore.getState().resetFilters();
+        set({ dataset: d, loading: null, ...st });
+        if (CLOUD) void startSync(meta.id);
+      })
+      .catch((e) => set({ error: String(e.message || e), loading: null }));
+    return () => {
+      cancelled = true;
+    };
+  }, [manifest, datasetId, set]);
+
+  useScoresSync();
+  const filtered = useFiltered();
+
+  const today = new Date().toISOString().slice(0, 10);
+  const myDue = useMemo(
+    () => Object.values(pipeline).filter((e) => e.o === me && e.f && e.f <= today && !['onboarded', 'not_interested', 'bad_data'].includes(e.s)).length,
+    [pipeline, me, today],
+  );
+
+  const ready = dataset && scores && filtered;
+  const showSidebar = view !== 'home';
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          <img src={logo} alt="Clinket" />
+          <span className="brand-tag">Lead Control Center</span>
+        </div>
+        <div className="divider-v" />
+        <div className="market" role="tablist" aria-label="Market">
+          {manifest.map((m) => (
+            <button key={m.id} className={m.id === datasetId ? 'on' : ''} onClick={() => set({ datasetId: m.id })} title={`${m.records.toLocaleString()} leads`}>
+              {m.country === 'CA' ? 'Ontario' : 'India'}
+            </button>
+          ))}
+        </div>
+        <nav className="nav" aria-label="Sections">
+          {VIEWS.map((v) => (
+            <button key={v.id} className={v.id === view ? 'on' : ''} onClick={() => set({ view: v.id })} title={v.title}>
+              <v.icon size={16} /> {v.label}
+              {v.id === 'pipeline' && myDue > 0 && <span className="badge">{myDue}</span>}
+            </button>
+          ))}
+        </nav>
+        <div className="spacer" />
+        {CLOUD && <SyncBadge />}
+        <button className="icon-btn" title="How it works" onClick={() => set({ guideOpen: true })}>
+          <CircleQuestionMark size={16} />
+        </button>
+        {CLOUD ? (
+          <div className="who" title={useStore.getState().member?.email}>
+            <span className="avatar">{me.slice(0, 2).toUpperCase()}</span>
+            <span className="who-name">{me}</span>
+            <button className="ghost" title="Sign out" onClick={() => supabase!.auth.signOut()}>
+              <LogOut size={15} />
+            </button>
+          </div>
+        ) : (
+          <label className="who" title="Who is using this computer">
+            <span className="avatar">{me.slice(0, 2).toUpperCase()}</span>
+            <select value={me} onChange={(e) => setMe(e.target.value)}>
+              {team.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button className="icon-btn" title="Settings: scoring, team, outreach message" onClick={() => set({ settingsOpen: true })}>
+          <Settings size={16} />
+        </button>
+      </header>
+
+      {error ? (
+        <div className="loading">
+          <div>
+            <h3>Something went wrong</h3>
+            <p>{error}</p>
+          </div>
+        </div>
+      ) : !ready ? (
+        <div className="loading">
+          <div>
+            <p>Loading {manifest.find((m) => m.id === datasetId)?.label ?? 'leads'}…</p>
+            <div className="progress">
+              <div style={{ width: `${Math.round((loading ?? 1) * 100)}%` }} />
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="body">
+          {showSidebar && (sidebarOpen ? <ResizableSidebar filtered={filtered} /> : <CollapsedSidebar />)}
+          <main className="main">
+            {view === 'home' && <Home />}
+            {view === 'nearby' && <Nearby idx={filtered} />}
+            {view === 'map' && <MapView idx={filtered} />}
+            {view === 'leads' && <LeadsTable idx={filtered} />}
+            {view === 'pipeline' && <PipelineView idx={filtered} />}
+            {view === 'insights' && <Insights idx={filtered} />}
+          </main>
+        </div>
+      )}
+      {ready && <LeadDrawer />}
+      {settingsOpen && dataset && <SettingsModal />}
+      {guideOpen && <Guide />}
+    </div>
+  );
+}
+
+function ResizableSidebar({ filtered }: { filtered: Int32Array }) {
+  const w = useStore((s) => s.sidebarW);
+  const set = useStore((s) => s.set);
+  const [width, setWidth] = useState(w);
+  const [drag, setDrag] = useState(false);
+  const start = useRef<{ x: number; w: number } | null>(null);
+  const widthRef = useRef(width);
+  widthRef.current = width;
+
+  useEffect(() => {
+    if (!drag) return;
+    const move = (e: PointerEvent) => {
+      if (!start.current) return;
+      setWidth(Math.max(240, Math.min(520, start.current.w + e.clientX - start.current.x)));
+    };
+    const up = () => {
+      setDrag(false);
+      set({ sidebarW: widthRef.current });
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+  }, [drag, set]);
+
+  return (
+    <>
+      <div style={{ width, flex: 'none', display: 'flex', minHeight: 0 }}>
+        <Sidebar filtered={filtered} />
+      </div>
+      <div
+        className={`resizer ${drag ? 'drag' : ''}`}
+        title="Drag to resize · double-click to reset"
+        onPointerDown={(e) => {
+          start.current = { x: e.clientX, w: width };
+          setDrag(true);
+        }}
+        onDoubleClick={() => (setWidth(280), set({ sidebarW: 280 }))}
+      />
+    </>
+  );
+}
+
+function SyncBadge() {
+  const sync = useStore((s) => s.sync);
+  const label =
+    sync.state === 'live'
+      ? 'Synced'
+      : sync.state === 'saving'
+        ? `Saving${sync.pending > 1 ? ` ${sync.pending}` : ''}…`
+        : sync.state === 'loading'
+          ? 'Connecting…'
+          : sync.state === 'error'
+            ? `Not saved yet${sync.pending ? ` (${sync.pending})` : ''}`
+            : 'Offline';
+  const bad = sync.state === 'error';
+  return (
+    <span className={`sync ${bad ? 'bad' : sync.state === 'live' ? 'ok' : ''}`} title={bad ? `${sync.error ?? ''}: changes are kept on this device and retried automatically` : 'Changes are shared with the team live'}>
+      {bad ? <CloudOff size={14} /> : <Cloud size={14} />} {label}
+    </span>
+  );
+}
+
+function CollapsedSidebar() {
+  const set = useStore((s) => s.set);
+  return (
+    <div className="side-collapsed">
+      <button onClick={() => set({ sidebarOpen: true })} title="Show filters">
+        Filters
+      </button>
+    </div>
+  );
+}
