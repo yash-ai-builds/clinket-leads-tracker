@@ -1,13 +1,12 @@
--- Team access, managed from the Supabase SQL Editor (no emails are sent).
--- 1) Run this whole file once (after schema.sql). Safe to re-run.
--- 2) Then, any time:
---      select public.add_teammate('asha@example.com', 'Asha', 'a-strong-password');            -- member
---      select public.add_teammate('you@example.com',  'Yash', 'a-strong-password', 'admin');   -- admin
---      select public.add_teammate('asha@example.com', 'Asha', 'new-password');                 -- reset password
---      select public.remove_teammate('asha@example.com');
---      select email, name, role from public.team_members order by name;                       -- who has access
--- Share the password with the person privately; they sign in with email + password.
--- Also turn OFF self sign-up: Authentication -> Sign In / Providers -> "Allow new users to sign up".
+-- Team access tools. This file adds NOBODY and changes no one's password: it only installs the
+-- two commands below. It's already installed on our project; re-running it is optional.
+--
+-- To give someone access, run one line in the SQL Editor when you need it:
+--   select public.add_teammate('their@email.com', 'Their Name', 'a-password-of-10-or-more');
+-- Same line with an existing email = new password for them. Add 'admin' as a 4th value for an admin.
+--   select public.remove_teammate('their@email.com');                   -- take access away
+--   select email, name, role from public.team_members order by name;    -- who has access
+-- Share the password privately; they sign in on the site with email + password.
 
 create extension if not exists pgcrypto with schema extensions;
 
