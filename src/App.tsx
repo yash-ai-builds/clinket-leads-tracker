@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { ChartColumn, CircleQuestionMark, Cloud, CloudOff, House, List, LocateFixed, LogOut, Map as MapIcon, Settings, SquareKanban } from 'lucide-react';
 import logo from './assets/brand/clinket-logo.svg';
 import { CLOUD, supabase } from './lib/supabase';
-import { startSync } from './lib/sync';
+import { startSync, unsentCount } from './lib/sync';
 import Nearby from './components/Nearby';
 import Setup from './components/Setup';
 import { loadDataset, loadManifest } from './lib/data';
@@ -110,7 +110,7 @@ export default function App() {
           <div className="who" title={useStore.getState().member?.email}>
             <span className="avatar">{me.slice(0, 2).toUpperCase()}</span>
             <span className="who-name">{me}</span>
-            <button className="ghost" title="Sign out" onClick={() => supabase!.auth.signOut()}>
+            <button className="ghost" title="Sign out" onClick={signOut}>
               <LogOut size={15} />
             </button>
           </div>
@@ -216,23 +216,38 @@ function ResizableSidebar({ filtered }: { filtered: Int32Array }) {
   );
 }
 
+/** Sign out. Unsent changes stay in this browser (and are sent next time); otherwise the local copy of progress is cleared. */
+function signOut() {
+  const n = unsentCount();
+  if (n && !confirm(`${n} change${n > 1 ? 's haven’t' : ' hasn’t'} reached the cloud yet. ${n > 1 ? 'They stay' : 'It stays'} in this browser and ${n > 1 ? 'are' : 'is'} sent the next time you sign in here.\n\nSign out anyway?`)) return;
+  if (!n) for (const k of Object.keys(localStorage)) if (k.startsWith('lcc:cpipeline:')) localStorage.removeItem(k);
+  void supabase!.auth.signOut();
+}
+
 function SyncBadge() {
   const sync = useStore((s) => s.sync);
+  const notify = useStore((s) => s.notify);
+  const bad = sync.state === 'error';
   const label =
     sync.state === 'live'
-      ? 'Synced'
+      ? 'Saved'
       : sync.state === 'saving'
         ? `Saving${sync.pending > 1 ? ` ${sync.pending}` : ''}…`
         : sync.state === 'loading'
           ? 'Connecting…'
-          : sync.state === 'error'
-            ? `Not saved yet${sync.pending ? ` (${sync.pending})` : ''}`
+          : bad
+            ? sync.pending
+              ? `${sync.pending} not saved yet`
+              : 'Needs attention'
             : 'Offline';
-  const bad = sync.state === 'error';
   return (
-    <span className={`sync ${bad ? 'bad' : sync.state === 'live' ? 'ok' : ''}`} title={bad ? `${sync.error ?? ''}: changes are kept on this device and retried automatically` : 'Changes are shared with the team live'}>
+    <button
+      className={`sync ${bad ? 'bad' : sync.state === 'live' ? 'ok' : ''}`}
+      title={bad ? sync.error : 'Every change is saved to the team database and shows up for everyone live'}
+      onClick={() => notify(bad ? (sync.error ?? 'Not saved yet. Retrying automatically.') : sync.state === 'live' ? 'All changes are saved to the team database.' : 'Saving…')}
+    >
       {bad ? <CloudOff size={14} /> : <Cloud size={14} />} {label}
-    </span>
+    </button>
   );
 }
 

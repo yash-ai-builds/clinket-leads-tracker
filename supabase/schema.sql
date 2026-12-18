@@ -1,9 +1,9 @@
 -- Clinket Lead Control Center: Supabase setup.
 -- Run once in the Supabase dashboard: SQL Editor -> New query -> paste -> Run.
--- Safe to re-run. Then run team.sql to add people.
+-- Safe to re-run. Then run team.sql, then migrations/002_go_live.sql (change log, merge rules, recovery tools).
 
 -- ---------------------------------------------------------------- team allowlist
--- Only emails in this table can read or change anything. Admins manage it from the app (Settings -> Team).
+-- Only emails in this table can read or change anything. Managed in the SQL Editor with add_teammate / remove_teammate (team.sql).
 create table if not exists public.team_members (
   email      text primary key check (email = lower(email)),
   name       text not null,
@@ -25,7 +25,6 @@ alter table public.team_members enable row level security;
 drop policy if exists "team: members can read" on public.team_members;
 create policy "team: members can read" on public.team_members for select to authenticated using (public.is_team_member());
 drop policy if exists "team: admins can manage" on public.team_members;
-create policy "team: admins can manage" on public.team_members for all to authenticated using (public.is_team_admin()) with check (public.is_team_admin());
 
 -- ---------------------------------------------------------------- pipeline progress (one row per lead touched)
 create table if not exists public.lead_progress (
@@ -50,16 +49,7 @@ alter table public.lead_progress
 create index if not exists lead_progress_setup_idx on public.lead_progress (dataset, setup_stage);
 create index if not exists lead_progress_owner_idx on public.lead_progress (dataset, owner);
 
--- Last change wins: ignore an update that is older than what is stored (e.g. a laptop that was offline).
-create or replace function public.lead_progress_keep_newest() returns trigger language plpgsql as $$
-begin
-  if new.updated_at < old.updated_at then
-    return null;
-  end if;
-  return new;
-end $$;
-drop trigger if exists lead_progress_keep_newest on public.lead_progress;
-create trigger lead_progress_keep_newest before update on public.lead_progress for each row execute function public.lead_progress_keep_newest();
+-- Merge rules (newest change wins, history kept, late changes logged) and the change log are in migrations/002_go_live.sql.
 
 alter table public.lead_progress enable row level security;
 drop policy if exists "progress: members can read" on public.lead_progress;
@@ -93,7 +83,7 @@ create policy "settings: members can update" on public.app_settings for update t
 -- Newer projects don't expose new tables to the API automatically. Grant signed-in users access;
 -- the row-level-security policies above still limit it to team members. Anonymous visitors get nothing.
 grant usage on schema public to authenticated;
-grant select, insert, update, delete on public.team_members to authenticated;
+grant select on public.team_members to authenticated;
 grant select, insert, update on public.lead_progress to authenticated;
 grant select, insert, update on public.app_settings to authenticated;
 grant execute on function public.is_team_member(), public.is_team_admin() to authenticated;

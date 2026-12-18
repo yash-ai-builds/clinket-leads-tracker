@@ -21,8 +21,8 @@ declare
   e   text := lower(trim(p_email));
   uid uuid;
 begin
-  if length(coalesce(p_password, '')) < 8 then
-    raise exception 'Password must be at least 8 characters';
+  if length(coalesce(p_password, '')) < 10 then
+    raise exception 'Password must be at least 10 characters';
   end if;
   if p_role not in ('admin', 'member') then
     raise exception 'Role must be admin or member';

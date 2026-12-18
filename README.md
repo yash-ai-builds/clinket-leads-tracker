@@ -45,25 +45,31 @@ Every weight, category priority, focus city/locality and tier cut-off can be cha
 - Ontario: Clinket's live categories (Salon & Beauty, Wellness, Tutoring, plus Cleaning) in Hamilton and Toronto.
 - India: the Ahmedabad GTM pilot (beauty, electrician, plumber, cleaning) with the Bopal, South Bopal and Shela micro-market. Hospitals and clinics are set to low priority.
 
-## Team setup: Netlify + Supabase
+## Team setup: GitHub Pages + Supabase
 
-The hosted version keeps the lead data and everyone's progress in Supabase, behind sign-in. Netlify only serves the app itself, and lead data is never in this repo, so nothing scraped is public.
+The website (GitHub Pages) only serves the app itself. Lead data and everyone's progress live in Supabase, behind sign-in. Nothing scraped is in this repo or on the site, so the repo can be public: someone with the repo or the site address gets no data without a team login.
 
 | Piece | Where |
 |---|---|
-| App | Netlify, built from this (private) repo on every push to `main` (see `netlify.toml`). |
-| Sign-in | Email + password. Admins create accounts in the Supabase SQL Editor (`supabase/team.sql`). No emails are sent. |
-| Lead data | Private Storage bucket `lead-data` (team members only) |
-| Progress | Table `lead_progress`: one row per lead touched (outreach status and Clinket setup stage), live updates to everyone. Newest change wins; edits made offline are queued and sent later. |
-| Shared settings | Table `app_settings`: scoring weights and intro message |
+| App | GitHub Pages, built by `.github/workflows/deploy.yml` on every push to `main`. The build fails if any lead data would end up in the site. |
+| Sign-in | Email + password. Sign-up is off; admins create, reset and remove accounts in the Supabase SQL Editor (`supabase/team.sql`). No emails are sent. |
+| Lead data | Private Storage bucket `lead-data`, readable only by signed-in team members |
+| Progress | Table `lead_progress`: one row per lead touched (outreach and Clinket profile), live to everyone. |
+| Change log | Table `lead_progress_log`: every change ever made (who, when, before, after). Append-only, so anything can be put back. |
+| Shared settings | Table `app_settings` (scoring, intro message, weekly profile goal), with its own log |
+
+**How saving works:** every change is stored in the browser first and sent to Supabase within a second; if the network drops, it waits and retries (the badge in the top bar says *Saved*, *Saving…* or what's wrong). Screens catch up after a lost connection. If two people change the same business, the newer change wins and both history notes are kept; a late change from an offline laptop never overwrites a newer one, and it's still kept in the log.
 
 One-time setup:
-1. **Supabase → SQL Editor:** run `supabase/schema.sql`, then `supabase/team.sql`. Then add yourself:
+1. **Supabase → SQL Editor:** run `supabase/schema.sql`, then `supabase/team.sql`, then `supabase/migrations/002_go_live.sql`. Then add yourself:
    `select add_teammate('you@example.com', 'Your Name', 'a-strong-password', 'admin');`
-   (Set up before the Setup tab existed? Run `supabase/migrations/001_clinket_setup.sql` once.)
-2. **Supabase → Authentication → Sign In / Providers:** turn off *Allow new users to sign up*.
+2. **Supabase → Authentication → Sign In / Providers:** keep *Allow new users to sign up* off. Under *Email*, set the minimum password length to 10 or more.
 3. **Upload the data:** copy `.env.example` to `.env.local` and fill in the URL, publishable key and secret key. Then run `npm run build:data && npm run upload:data`. Re-run whenever the data changes.
-4. **Netlify:** import this repo, and under *Environment variables* set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the publishable key). Build settings come from `netlify.toml`.
+4. **GitHub → Settings → Pages:** Source = GitHub Actions. The site is then at `https://<owner>.github.io/clinket-leads-tracker/`.
+
+**Backups and fixing mistakes**
+- `npm run backup` saves a full copy of progress, the change log, settings and the team list to `backups/<date>/` on your computer (git-ignored). The Free plan has no automatic backups, so run it weekly.
+- `supabase/recovery.sql` has ready-made queries: see a business's full history, put one business back the way it was at a time, reset its Clinket profile, undo everything one person did since a time, and take a snapshot inside the database.
 
 Managing people (SQL Editor):
 ```sql

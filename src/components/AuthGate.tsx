@@ -4,6 +4,7 @@ import { ArrowRight, LogOut } from 'lucide-react';
 import logo from '../assets/brand/clinket-logo.svg';
 import { supabase, type Member } from '../lib/supabase';
 import { useStore } from '../lib/store';
+import { stopSync } from '../lib/sync';
 
 /** Cloud mode only: sign in with email + password (accounts are created by an admin in SQL), then check the team list. */
 export default function AuthGate({ children }: { children: ReactNode }) {
@@ -13,7 +14,14 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     supabase!.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase!.auth.onAuthStateChange((_e, s) => setSession(s));
+    const { data } = supabase!.auth.onAuthStateChange((ev, s) => {
+      if (ev === 'SIGNED_OUT') {
+        stopSync();
+        useStore.setState({ member: null, pipeline: {}, selected: null });
+      }
+      // a token refresh keeps the same person: don't re-check the team list for it
+      setSession((cur) => (ev === 'TOKEN_REFRESHED' && cur && s && cur.user.id === s.user.id ? cur : s));
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
