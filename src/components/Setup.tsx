@@ -10,11 +10,12 @@ import ProfileBadge, { StageIcon } from './ProfileBadge';
 import BizLogo from './BizLogo';
 import PickOne from './PickOne';
 
-type Tab = 'ready' | 'check' | 'adding' | 'created' | 'live' | 'skip' | 'missing';
+type Tab = 'mine' | 'ready' | 'check' | 'adding' | 'created' | 'live' | 'skip' | 'missing';
 const TABS: { id: Tab; label: string; hint: string }[] = [
+  { id: 'mine', label: 'My list', hint: 'Businesses you took. They’re held for you for 3 days and teammates see you’re adding them. Put back any you won’t get to' },
   { id: 'ready', label: 'To add', hint: 'Not on Clinket yet, with an email or mobile number no other business uses' },
   { id: 'check', label: 'Check first', hint: 'Not on Clinket yet: only a landline, or contact details shared with other businesses' },
-  { id: 'adding', label: 'Being added', hint: 'Someone started these and hasn’t finished' },
+  { id: 'adding', label: 'Being added', hint: 'Taken by someone (you included) and not finished yet' },
   { id: 'created', label: 'Unfinished', hint: 'Account made, profile still needs work' },
   { id: 'live', label: 'On Clinket', hint: 'Done' },
   { id: 'skip', label: 'Not adding', hint: 'Closed, not a fit or wrong details' },
@@ -32,7 +33,6 @@ export default function Setup({ idx }: { idx: Int32Array }) {
   const set = useStore((s) => s.set);
   const goal = useStore((s) => s.profileGoal);
   const setGoal = useStore((s) => s.setProfileGoal);
-  const [tab, setTab] = useState<Tab>('ready');
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [page, setPage] = useState(0);
   // businesses marked on this page stay in view (with their new mark) until you change page
@@ -41,7 +41,7 @@ export default function Setup({ idx }: { idx: Int32Array }) {
   const listTop = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [editGoal, setEditGoal] = useState(false);
-  const [howSeen, setHowSeen] = useState(LS.get('profilesHowSeen', false));
+  const [howSeen, setHowSeen] = useState(LS.get('profilesHowSeen2', false));
 
   const info = setupInfo(d);
   const c = useMemo(() => countStages(d, idx, pipeline), [d, idx, pipeline]);
@@ -49,8 +49,16 @@ export default function Setup({ idx }: { idx: Int32Array }) {
   const claims = useMemo(() => activeClaims(d, pipeline), [d, pipeline]);
   const mine = week.by.get(me)?.made ?? 0;
   const myOpen = claims.filter((x) => x.who === me);
+  const [tab, setTab] = useState<Tab>(myOpen.length ? 'mine' : 'ready');
+  const scores = useStore((s) => s.scores)!;
 
   const rows = useMemo(() => {
+    // My list: everything I hold, whatever the filters say
+    if (tab === 'mine') {
+      const mineSet = new Set(claims.filter((x) => x.who === me).map((x) => x.i));
+      for (const i of kept) mineSet.add(i);
+      return [...mineSet].sort((a, b) => scores.score[b] - scores.score[a] || a - b);
+    }
     const out: number[] = [];
     for (let k = 0; k < idx.length; k++) {
       const i = idx[k];
@@ -62,7 +70,7 @@ export default function Setup({ idx }: { idx: Int32Array }) {
     // queues: best score first (idx is sorted); everything else: most recent first
     if (tab === 'adding' || tab === 'created' || tab === 'live' || tab === 'skip') out.sort((a, b) => (pipeline[d.id[b]]?.ku ?? 0) - (pipeline[d.id[a]]?.ku ?? 0));
     return out;
-  }, [idx, pipeline, d, info, tab, kept]);
+  }, [idx, pipeline, d, info, tab, kept, claims, me, scores]);
 
   // a new list (other filters or tab) starts at page 1 (saving a change must not reset it)
   useEffect(() => {
@@ -87,7 +95,7 @@ export default function Setup({ idx }: { idx: Int32Array }) {
     };
   }, [d, filters.cats, filters.cities]);
 
-  const count: Record<Tab, number> = { ready: c.ready, check: c.check, adding: c.adding, created: c.created, live: c.live, skip: c.skip, missing: c.missing };
+  const count: Record<Tab, number> = { mine: myOpen.length, ready: c.ready, check: c.check, adding: c.adding, created: c.created, live: c.live, skip: c.skip, missing: c.missing };
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
   const pg = Math.min(page, pages - 1);
   const visible = rows.slice(pg * PAGE, pg * PAGE + PAGE);
@@ -96,6 +104,22 @@ export default function Setup({ idx }: { idx: Int32Array }) {
     setKept(new Set());
     setSel(new Set());
     listTop.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+  // businesses on this page nobody holds: the ones "Take" would give me
+  const free = (list: number[]) =>
+    list.filter((i) => {
+      const e = pipeline[d.id[i]];
+      const s = stageOf(e);
+      return s === 'none' || (s === 'adding' && !claimActive(e));
+    });
+  const take = (list: number[], toMyList = true) => {
+    const ids = free(list).map((i) => d.id[i]);
+    if (!ids.length) return;
+    const st = useStore.getState();
+    st.bulkUpdate(ids, { k: 'adding' });
+    const msg = ids.length === 1 ? `${d.name[d.indexById.get(ids[0])!]} is now in your list.` : `${fmt(ids.length)} businesses are now in your list. Teammates see you’re adding them.`;
+    st.notify(msg, () => useStore.getState().bulkUpdate(ids, { k: '' }));
+    if (toMyList) setTab('mine');
   };
   const markAdded = (i: number) => {
     setKept((k) => new Set(k).add(i));
@@ -114,6 +138,10 @@ export default function Setup({ idx }: { idx: Int32Array }) {
     const e = pipeline[d.id[i]];
     if (stageOf(e) === 'none' || (stageOf(e) === 'adding' && !claimActive(e))) setStage(d.id[i], 'adding');
     set({ selected: i });
+  };
+  const putBack = (i: number) => {
+    setKept((k) => new Set(k).add(i));
+    setStage(d.id[i], '', { toast: `${d.name[i]} put back for anyone to take.` });
   };
   const bulk = (k: 'live' | 'skip' | '', label: string) => {
     if (!picked.length) return;
@@ -153,13 +181,13 @@ export default function Setup({ idx }: { idx: Int32Array }) {
           </p>
         </div>
         <div className="row-acts">
-          {myOpen.length > 0 && (
-            <button className="btn" onClick={() => set({ selected: myOpen[0].i })} title="A profile you started and haven't finished">
-              Continue {d.name[myOpen[0].i].slice(0, 28)}
+          {myOpen.length > 0 && tab !== 'mine' && (
+            <button className="btn" onClick={() => pickTab('mine')} title="Businesses you took and haven’t finished">
+              My list · {fmt(myOpen.length)}
             </button>
           )}
-          <button className="btn lime big" onClick={() => startNextProfile()} disabled={!c.ready}>
-            Start next profile <ArrowRight size={16} />
+          <button className="btn lime big" onClick={() => startNextProfile()} disabled={!c.ready && !myOpen.length} title={myOpen.length ? 'Opens the next business in your list' : 'Takes the best business nobody is working on'}>
+            {myOpen.length ? 'Next in my list' : 'Start next profile'} <ArrowRight size={16} />
           </button>
         </div>
       </div>
@@ -169,22 +197,22 @@ export default function Setup({ idx }: { idx: Int32Array }) {
           <div className="how-s">
             <b>1</b>
             <span>
-              <strong>Start next profile</strong> picks the best business nobody is working on and marks it as yours.
+              Pick a city and a category, then <strong>Take these 25</strong>. They go into <strong>My list</strong> and teammates see they’re taken.
             </span>
           </div>
           <div className="how-s">
             <b>2</b>
             <span>
-              <strong>Copy the details</strong> into Clinket’s admin tool and create the profile.
+              Open one, <strong>copy the details</strong> into Clinket’s business app and create the profile.
             </span>
           </div>
           <div className="how-s">
             <b>3</b>
             <span>
-              Paste the Clinket ID and press <strong>Done, it’s on Clinket</strong>. The business then shows the <StageIcon k="live" size={12} /> mark everywhere in this tool.
+              Press <strong>Mark as added</strong>. The business then shows the <StageIcon k="live" size={12} /> mark everywhere in this tool. Put back any you won’t get to.
             </span>
           </div>
-          <button className="ghost" title="Hide" onClick={() => (LS.set('profilesHowSeen', true), setHowSeen(true))}>
+          <button className="ghost" title="Hide" onClick={() => (LS.set('profilesHowSeen2', true), setHowSeen(true))}>
             <X size={15} />
           </button>
         </div>
@@ -277,7 +305,7 @@ export default function Setup({ idx }: { idx: Int32Array }) {
         <div className="setup-tabs">
           {TABS.map((t) => (
             <button key={t.id} className={tab === t.id ? 'on' : ''} title={t.hint} onClick={() => pickTab(t.id)}>
-              {t.id !== 'ready' && t.id !== 'check' && t.id !== 'missing' && <StageIcon k={t.id} size={13} />}
+              {t.id === 'mine' ? <StageIcon k="adding" size={13} /> : t.id !== 'ready' && t.id !== 'check' && t.id !== 'missing' && <StageIcon k={t.id} size={13} />}
               {t.label} <span className="num">{fmt(count[t.id])}</span>
             </button>
           ))}
@@ -301,7 +329,17 @@ export default function Setup({ idx }: { idx: Int32Array }) {
                   Not adding
                 </button>
               )}
-              {tab !== 'ready' && tab !== 'check' && tab !== 'missing' && (
+              {(tab === 'ready' || tab === 'check') && free(picked).length > 0 && (
+                <button className="btn sm lime" onClick={() => (take(picked), setSel(new Set()))}>
+                  Take {fmt(free(picked).length)} into my list
+                </button>
+              )}
+              {tab === 'mine' && (
+                <button className="btn sm" onClick={() => bulk('', 'Put back')}>
+                  Put back
+                </button>
+              )}
+              {tab !== 'ready' && tab !== 'check' && tab !== 'missing' && tab !== 'mine' && (
                 <button className="btn sm" onClick={() => bulk('', 'Not on Clinket')}>
                   Reset to Not on Clinket
                 </button>
@@ -317,6 +355,11 @@ export default function Setup({ idx }: { idx: Int32Array }) {
               {fmt(pg * PAGE + 1)}–{fmt(pg * PAGE + visible.length)} of {fmt(rows.length)}
             </span>
           )}
+          {(tab === 'ready' || tab === 'check') && !sel.size && free(visible).length > 0 && (
+            <button className="btn sm lime" onClick={() => take(visible)} title="Put this page in your list so nobody else adds them. Held for you for 3 days.">
+              Take these {fmt(free(visible).length)}
+            </button>
+          )}
           <button className="btn sm" disabled={!!busy || !rows.length} onClick={() => doExport(sel.size ? picked : visible)} title="Business, email, phone, name, website, logo and Clinket ID">
             <Download size={13} /> {busy ?? (sel.size ? `Export ${fmt(sel.size)}` : 'Export this page')}
           </button>
@@ -329,10 +372,10 @@ export default function Setup({ idx }: { idx: Int32Array }) {
             const stale = s === 'adding' && !claimActive(e);
             const busyOther = s === 'adding' && !stale && e?.kb !== me;
             const canMark = s === 'none' || stale || s === 'created' || (s === 'adding' && !busyOther);
-            const second = s === 'none' || stale ? 'Start' : s === 'adding' && !busyOther ? 'Continue' : s === 'live' || s === 'skip' ? 'Open' : null;
+            const second = s === 'none' || stale ? 'Take' : s === 'adding' && !busyOther ? 'Put back' : s === 'live' || s === 'skip' ? 'Open' : null;
             const web = d.website[i];
             return (
-              <div key={i} className={`su-row ${sel.has(i) ? 'sel' : ''} ${kept.has(i) ? 'done' : ''}`} onClick={() => set({ selected: i })}>
+              <div key={i} className={`su-row ${sel.has(i) ? 'sel' : ''} ${kept.has(i) && s === 'live' ? 'done' : ''}`} onClick={() => set({ selected: i })}>
                 <input
                   type="checkbox"
                   checked={sel.has(i)}
@@ -377,7 +420,19 @@ export default function Setup({ idx }: { idx: Int32Array }) {
                 <span className="sk">
                   {s !== 'none' && !stale && <ProfileBadge id={d.id[i]} />}
                   {second && (
-                    <button className="btn sm" onClick={(ev) => (ev.stopPropagation(), open(i))} title={second === 'Start' ? 'Mark it as yours and open the step-by-step card' : undefined}>
+                    <button
+                      className={second === 'Put back' ? 'link-btn' : 'btn sm'}
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        if (second === 'Take') {
+                          setKept((k) => new Set(k).add(i));
+                          take([i], false);
+                        }
+                        else if (second === 'Put back') putBack(i);
+                        else open(i);
+                      }}
+                      title={second === 'Take' ? 'Put it in your list so nobody else adds it' : second === 'Put back' ? 'Take it out of your list so anyone can add it' : undefined}
+                    >
                       {second}
                     </button>
                   )}
@@ -415,6 +470,7 @@ const EMPTY: Record<Tab, string> = {
   check: 'Nothing to check with these filters.',
   adding: 'Nobody is in the middle of one.',
   created: 'No unfinished profiles.',
+  mine: 'Your list is empty. Pick a city and a category, then press “Take these 25” in To add or Check first.',
   live: 'No businesses on Clinket yet. Press “Start next profile” to add the first one.',
   skip: 'Nothing here.',
   missing: 'Every business here has an email or phone.',

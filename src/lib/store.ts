@@ -164,6 +164,10 @@ type State = {
   setProfileGoal: (n: number) => void;
 };
 
+/** Taking a business someone else holds, or one whose hold ran out, counts as a new claim. */
+const reclaim = (prev: Partial<PipelineEntry>, k: LeadPatch['k'], me: string) =>
+  k === 'adding' && prev.k === 'adding' && (prev.kb !== me || Date.now() - (prev.ku ?? 0) > 3600e3);
+
 export const useStore = create<State>((set, get) => ({
   manifest: [],
   datasetId: LS.get('dataset', 'ontario'),
@@ -216,7 +220,7 @@ export const useStore = create<State>((set, get) => ({
     const ev: NonNullable<PipelineEntry['h']>[number] = { t: Date.now(), by: me };
     if (patch.s && patch.s !== prev.s) ev.s = patch.s;
     if (patch.o !== undefined && patch.o !== prev.o) ev.o = patch.o || '(unassigned)';
-    const setupChanged = patch.k !== undefined && (patch.k || undefined) !== prev.k;
+    const setupChanged = patch.k !== undefined && ((patch.k || undefined) !== prev.k || reclaim(prev, patch.k, me));
     if (setupChanged) ev.k = patch.k || 'none';
     if (note) ev.note = note;
     if (ev.s || ev.o || ev.k || ev.note) h.push(ev);
@@ -234,7 +238,7 @@ export const useStore = create<State>((set, get) => ({
     const t = Date.now();
     for (const id of ids) {
       const prev = next[id] ?? { s: 'new' as Status, u: 0 };
-      const setupChanged = patch.k !== undefined && (patch.k || undefined) !== prev.k;
+      const setupChanged = patch.k !== undefined && ((patch.k || undefined) !== prev.k || reclaim(prev, patch.k, me));
       const ev = {
         t,
         by: me,

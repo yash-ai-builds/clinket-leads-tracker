@@ -24,8 +24,8 @@ export const STAGE: Record<Stage, { label: string; short: string; color: string;
 export const normStage = (k: string | undefined | null): SetupStage | undefined =>
   !k ? undefined : k === 'profile' ? 'created' : (k as SetupStage);
 export const stageOf = (e: PipelineEntry | undefined): Stage => normStage(e?.k) ?? 'none';
-/** A claim older than this is treated as abandoned: anyone can pick the lead up. */
-export const CLAIM_MS = 12 * 3600 * 1000;
+/** A claim ("My list") older than this is treated as abandoned: anyone can pick the lead up. */
+export const CLAIM_MS = 3 * 24 * 3600 * 1000;
 export const claimActive = (e: PipelineEntry | undefined) => stageOf(e) === 'adding' && Date.now() - (e?.ku ?? 0) < CLAIM_MS;
 
 export const SKIP_REASONS = ['Closed or moved', 'Not a fit for Clinket', 'Contact details are wrong', 'Duplicate of another business'];
@@ -130,10 +130,19 @@ export function setStage(id: string, k: SetupStage | '', opts: { c?: string; kn?
   if (opts.toast) st.notify(opts.toast, () => useStore.getState().updateLead(id, before), opts.next);
 }
 
-/** Best-scoring lead (in the current filters) that is ready and nobody is working on. */
+/** Next business to work on: first my own list (best score first), then the best-scoring lead
+ * in the current filters that is ready and nobody is working on. */
 export function nextProfile(skipIdx?: number | null): number | null {
-  const { dataset: d, filtered, pipeline } = useStore.getState();
+  const { dataset: d, filtered, pipeline, me, scores } = useStore.getState();
   if (!d || !filtered) return null;
+  let best = -1;
+  for (const [id, e] of Object.entries(pipeline)) {
+    if (!claimActive(e) || e.kb !== me) continue;
+    const i = d.indexById.get(id);
+    if (i == null || i === skipIdx) continue;
+    if (best < 0 || (scores && scores.score[i] > scores.score[best])) best = i;
+  }
+  if (best >= 0) return best;
   const { readiness } = setupInfo(d);
   for (let k = 0; k < filtered.length; k++) {
     const i = filtered[k];

@@ -83,7 +83,7 @@ export default function ProfileCard({ i, det }: { i: number; det: LeadDetail | n
         <>
           <ol className="steps">
             <li>
-              <div className="sh">Copy these details into Clinket’s admin tool</div>
+              <div className="sh">Copy these details into Clinket’s business app</div>
               <Details i={i} det={det} />
             </li>
             <li>

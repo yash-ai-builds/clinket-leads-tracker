@@ -5,7 +5,7 @@ import { distKm, fmtKm, hasPreciseLocation, type Near } from '../lib/geo';
 import { TIER_COLOR, TIERS } from '../lib/scoring';
 import { STATUS_COLOR, STATUS_LABEL, useStore, type Status } from '../lib/store';
 import ProfileBadge, { StageIcon } from './ProfileBadge';
-import { profilesBy, startNextProfile } from '../lib/setup';
+import { profilesBy, claimActive, startNextProfile } from '../lib/setup';
 import { fmt } from '../lib/useLeads';
 import NearbyMap from './NearbyMap';
 import PlacePicker from './PlacePicker';
@@ -341,6 +341,7 @@ function ProfilesTile() {
   const set = useStore((s) => s.set);
   const week = useMemo(() => profilesBy(pipeline, weekStart()), [pipeline]);
   const mine = week.by.get(me)?.made ?? 0;
+  const myList = useMemo(() => Object.values(pipeline).filter((e) => claimActive(e) && e.kb === me).length, [pipeline, me]);
   const pctDone = Math.min(100, Math.round((week.total / Math.max(1, goal)) * 100));
   return (
     <div className="card ktile prof-tile">
@@ -356,7 +357,7 @@ function ProfilesTile() {
       </div>
       <div className="prof-acts">
         <button className="btn sm lime" onClick={() => startNextProfile()}>
-          Start next profile <ArrowRight size={13} />
+          {myList ? `Next in my list (${myList} left)` : 'Start next profile'} <ArrowRight size={13} />
         </button>
         <button className="link-btn" onClick={() => set({ view: 'setup' })}>
           All profiles
