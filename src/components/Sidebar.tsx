@@ -246,7 +246,7 @@ function Chip({ on, onClick, label }: { on: boolean; onClick: () => void; label:
 const SETUP_CHIPS: { id: Filters['setups'][number]; label: string; hint: string; color?: string }[] = [
   { id: 'ready', label: 'Ready to set up', hint: 'Not set up yet, with a unique email or mobile' },
   { id: 'check', label: 'Check first', hint: 'Not set up yet, landline or shared contact only' },
-  { id: 'created', label: 'Account created', hint: 'Account is in the admin suite', color: SETUP_COLOR.created },
+  { id: 'created', label: 'Account created', hint: 'A Clinket account exists', color: SETUP_COLOR.created },
   { id: 'profile', label: 'Profile filled', hint: 'Profile filled, not live yet', color: SETUP_COLOR.profile },
   { id: 'live', label: 'Live', hint: 'Live on Clinket', color: SETUP_COLOR.live },
 ];

@@ -1,11 +1,11 @@
-// Clinket setup: creating provider accounts in the admin suite from data we already have.
+// Clinket setup: tracking which businesses have a Clinket account, created from data we already have.
 // Separate from outreach (status): a lead can be set up without anyone contacting the business.
 import { FLAG, loadDetails, type Dataset, type LeadDetail } from './data';
 import { download } from './export';
 import type { Pipeline, PipelineEntry } from './store';
 
 export const SETUP_STAGES = [
-  { id: 'created', label: 'Account created', short: 'Created', hint: 'Added in the admin suite (Provider Setup or Provider import)' },
+  { id: 'created', label: 'Account created', short: 'Created', hint: 'A Clinket account exists for this business' },
   { id: 'profile', label: 'Profile filled', short: 'Profile', hint: 'Services, prices, hours and photos added' },
   { id: 'live', label: 'Live on Clinket', short: 'Live', hint: 'Page is published and bookable' },
 ] as const;
@@ -58,7 +58,7 @@ export function setupInfo(d: Dataset): SetupInfo {
   return info;
 }
 
-// ---------------------------------------------------------------- "Add a provider" form values
+// ---------------------------------------------------------------- account details from our data
 const HONORIFIC = /^(dr|mr|mrs|ms|miss|shri|smt|sri|prof|er|adv)\.?$/i;
 export function splitName(full: string | null | undefined) {
   const parts = (full ?? '').replace(/\(.*?\)/g, ' ').split(/[\s,]+/).filter(Boolean);
@@ -97,9 +97,7 @@ export function providerForm(d: Dataset, i: number, det?: LeadDetail | null): Pr
   };
 }
 
-export const ADMIN_URL: string = import.meta.env.VITE_CLINKET_ADMIN_URL || 'https://admin.dev.clinket.com/provider-accounts';
-
-// ---------------------------------------------------------------- export for the admin suite's Provider import
+// ---------------------------------------------------------------- CSV export of account details
 const esc = (v: unknown) => {
   const s = v == null ? '' : String(v);
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;

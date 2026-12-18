@@ -35,9 +35,9 @@ export type PipelineEntry = {
   f?: string; // follow-up date yyyy-mm-dd
   u: number; // updated at (ms)
   h?: { t: number; s?: Status; o?: string; k?: SetupStage | 'none'; by?: string; note?: string }[];
-  // Clinket setup (admin-suite account), independent of outreach
+  // Clinket setup (account created), independent of outreach
   k?: SetupStage;
-  c?: string; // Clinket ID from the admin suite
+  c?: string; // Clinket ID of their account
   kn?: string; // setup note (e.g. why skipped)
   ku?: number; // when the setup stage last changed (ms)
   kb?: string; // who changed it

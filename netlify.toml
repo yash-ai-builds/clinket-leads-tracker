@@ -2,7 +2,6 @@
 # Set these in Netlify -> Project configuration -> Environment variables (not here):
 #   VITE_SUPABASE_URL        https://<project>.supabase.co
 #   VITE_SUPABASE_ANON_KEY   the publishable key (sb_publishable_...), never the secret key
-#   VITE_CLINKET_ADMIN_URL   optional: admin-suite page that the Setup tab links to
 [build]
   command = "npm run build"
   publish = "dist"

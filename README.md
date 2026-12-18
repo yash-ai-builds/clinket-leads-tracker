@@ -28,7 +28,7 @@ A short welcome tour shows on first visit (reopen it with **How it works** in th
 | **Map** | All leads by area (darker = better). Toggle tiers, switch Light/Streets, names appear when zoomed in. Hand out the best leads in an area to a team member. |
 | **All leads** | Search, sort and export the full list. Select rows to add them to someone's list. |
 | **Pipeline** | Everyone's leads in 5 columns: To contact → Contacted → Interested → Signed up, plus Closed. Drag cards to move them. |
-| **Setup** | Create Clinket accounts in the admin suite from the data we already have, without contacting the business. Queues: *Ready to set up* (unique email or mobile), *Check first* (landline or shared contact), *In progress*, *Live*, *Skipped*. Each lead shows the “Add a provider” fields ready to copy; mark it *Account created → Profile filled → Live on Clinket* and paste its Clinket ID. Export a CSV for *Provider import*. |
+| **Setup** | Track Clinket accounts created from the data we already have, without contacting the business. Queues: *Ready to set up* (unique email or mobile), *Check first* (landline or shared contact), *In progress*, *Live*, *Skipped*. Each lead shows its email, phone, name, dialling code and country ready to copy; mark it *Account created → Profile filled → Live on Clinket* and paste its Clinket ID. Export the details as CSV. |
 | **Insights** | Charts for planning: where the best leads are (city × category), category and city breakdowns, data coverage. |
 
 **Working a lead:** open it, then (1) Call, WhatsApp or Email with the intro message pre-filled, and (2) tap what happened: *No answer*, *Call back later*, *Interested*, *Signed up*, *Not interested* or *Wrong number*. Follow-up reminders are set automatically and come back on Today when they're due.
@@ -61,7 +61,7 @@ One-time setup:
    (Set up before the Setup tab existed? Run `supabase/migrations/001_clinket_setup.sql` once.)
 2. **Supabase → Authentication → Sign In / Providers:** turn off *Allow new users to sign up*.
 3. **Upload the data:** copy `.env.example` to `.env.local` and fill in the URL, publishable key and secret key. Then run `npm run build:data && npm run upload:data`. Re-run whenever the data changes.
-4. **Netlify:** import this repo, and under *Environment variables* set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the publishable key), plus `VITE_CLINKET_ADMIN_URL` if the admin suite isn't the dev one. Build settings come from `netlify.toml`.
+4. **Netlify:** import this repo, and under *Environment variables* set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the publishable key). Build settings come from `netlify.toml`.
 
 Managing people (SQL Editor):
 ```sql

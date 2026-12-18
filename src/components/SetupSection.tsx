@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, ExternalLink, Undo2 } from 'lucide-react';
+import { Check, Copy, Undo2 } from 'lucide-react';
 import type { LeadDetail } from '../lib/data';
-import { ADMIN_URL, CHECK, MISSING, providerForm, READINESS_LABEL, SETUP_LABEL, SETUP_STAGES, setupIndex, setupInfo } from '../lib/setup';
+import { CHECK, MISSING, providerForm, READINESS_LABEL, SETUP_LABEL, SETUP_STAGES, setupIndex, setupInfo } from '../lib/setup';
 import { useStore } from '../lib/store';
 
-/** Clinket setup for one lead: the "Add a provider" values, ready to copy, and the stage. */
+/** Clinket setup for one lead: account details ready to copy, and the stage. */
 export default function SetupSection({ i, det }: { i: number; det: LeadDetail | null }) {
   const d = useStore((s) => s.dataset)!;
   const e = useStore((s) => s.pipeline[d.id[i]]);
@@ -82,7 +82,7 @@ export default function SetupSection({ i, det }: { i: number; det: LeadDetail | 
               ? `${SETUP_LABEL[k]}${e?.kb ? ` by ${e.kb}` : ''}${e?.ku ? ` · ${new Date(e.ku).toLocaleDateString()}` : ''}. Click a step to change it.`
               : ready === MISSING
                 ? 'We have no email or phone for this business, so there is nothing to sign in with yet.'
-                : 'Add them in the admin suite with these details, then click “Account created”. No need to contact them first.'}
+                : 'Create their account with these details, then click “Account created”. No need to contact them first.'}
           </div>
         </>
       )}
@@ -117,11 +117,8 @@ export default function SetupSection({ i, det }: { i: number; det: LeadDetail | 
       <div className="setup-row">
         <label>
           Clinket ID
-          <input className="inp" value={ref} placeholder="e.g. YWXOHP" onChange={(ev) => setRef(ev.target.value)} onBlur={saveRef} onKeyDown={(ev) => ev.key === 'Enter' && saveRef()} />
+          <input className="inp" value={ref} placeholder="Their Clinket ID" onChange={(ev) => setRef(ev.target.value)} onBlur={saveRef} onKeyDown={(ev) => ev.key === 'Enter' && saveRef()} />
         </label>
-        <a className="btn sm" href={ADMIN_URL} target="_blank" rel="noreferrer">
-          <ExternalLink size={13} /> Admin suite
-        </a>
         {k !== 'skip' && (
           <button
             className="btn sm"

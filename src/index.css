@@ -1,13 +1,13 @@
 @import '@fontsource-variable/inter';
 
-/* Lufga: Clinket's brand typeface (same files as clinket.ai) */
+/* Lufga: Clinket's brand typeface */
 @font-face { font-family: 'Lufga'; src: url('./assets/fonts/LufgaLight.woff') format('woff'); font-weight: 300; font-display: swap; }
 @font-face { font-family: 'Lufga'; src: url('./assets/fonts/LufgaRegular.woff') format('woff'); font-weight: 400; font-display: swap; }
 @font-face { font-family: 'Lufga'; src: url('./assets/fonts/LufgaMedium.woff') format('woff'); font-weight: 500; font-display: swap; }
 @font-face { font-family: 'Lufga'; src: url('./assets/fonts/LufgaBold.woff') format('woff'); font-weight: 600 800; font-display: swap; }
 
 :root {
-  /* surfaces & ink (clinket.ai) */
+  /* surfaces & ink */
   --bg: #f7f8fa;
   --surface: #ffffff;
   --surface-2: #f9f9f9;

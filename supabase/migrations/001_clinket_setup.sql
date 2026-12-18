@@ -1,8 +1,8 @@
--- Clinket setup tracking: which businesses have an account in the admin suite.
+-- Clinket setup tracking: which businesses have a Clinket account.
 -- Run once in the Supabase SQL editor (safe to run again). schema.sql already includes this for new projects.
 alter table public.lead_progress
   add column if not exists setup_stage text,        -- created | profile | live | skip
-  add column if not exists clinket_ref text,        -- Clinket ID from the admin suite (e.g. YWXOHP)
+  add column if not exists clinket_ref text,        -- Clinket ID of their account
   add column if not exists setup_note  text,        -- e.g. why it was skipped
   add column if not exists setup_at    timestamptz, -- when the stage last changed
   add column if not exists setup_by    text;        -- who changed it

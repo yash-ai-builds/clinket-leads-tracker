@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Download, ExternalLink, Mail, Phone } from 'lucide-react';
-import { ADMIN_URL, countSetup, exportProviderCsv, READY, CHECK, SETUP_COLOR, SETUP_LABEL, setupInfo, setupsBy, type SetupStage } from '../lib/setup';
+import { Download, Mail, Phone } from 'lucide-react';
+import { countSetup, exportProviderCsv, READY, CHECK, SETUP_COLOR, SETUP_LABEL, setupInfo, setupsBy, type SetupStage } from '../lib/setup';
 import { TIER_COLOR, TIERS } from '../lib/scoring';
 import { STATUS_COLOR, STATUS_LABEL, useStore } from '../lib/store';
 import { fmt } from '../lib/useLeads';
@@ -74,7 +74,7 @@ export default function Setup({ idx }: { idx: Int32Array }) {
   const doExport = async (list: number[]) => {
     setBusy('Preparing…');
     try {
-      await exportProviderCsv(d, list, `clinket-provider-import-${d.meta.id}-${list.length}`, (p) => setBusy(`Preparing… ${Math.round(p * 100)}%`));
+      await exportProviderCsv(d, list, `clinket-setup-${d.meta.id}-${list.length}`, (p) => setBusy(`Preparing… ${Math.round(p * 100)}%`));
     } finally {
       setBusy(null);
     }
@@ -88,13 +88,10 @@ export default function Setup({ idx }: { idx: Int32Array }) {
         <div>
           <h2>Clinket setup</h2>
           <p className="muted">
-            Create provider accounts in the admin suite from data we already have. No need to contact the business first.
+            Track Clinket accounts created from data we already have. No need to contact the business first.
             {nf > 0 && <> Counts follow your {nf} filter{nf > 1 ? 's' : ''}.</>}
           </p>
         </div>
-        <a className="btn" href={ADMIN_URL} target="_blank" rel="noreferrer">
-          <ExternalLink size={14} /> Open admin suite
-        </a>
       </div>
 
       <div className="kstrip k5">
@@ -156,10 +153,10 @@ export default function Setup({ idx }: { idx: Int32Array }) {
             <button
               className="btn sm"
               disabled={!!busy || !rows.length}
-              title="CSV with the “Add a provider” fields, for the admin suite's Provider import"
+              title="CSV with email, phone, name, dialling code and country"
               onClick={() => doExport(exportList)}
             >
-              <Download size={13} /> {busy ?? (picked.length ? `Export ${fmt(picked.length)} for Provider import` : `Export top ${fmt(Math.min(500, rows.length))} for Provider import`)}
+              <Download size={13} /> {busy ?? (picked.length ? `Export ${fmt(picked.length)} to CSV` : `Export top ${fmt(Math.min(500, rows.length))} to CSV`)}
             </button>
           )}
         </div>
@@ -249,7 +246,7 @@ export default function Setup({ idx }: { idx: Int32Array }) {
 const EMPTY: Record<Tab, string> = {
   ready: 'No leads ready to set up with these filters.',
   check: 'Nothing to check with these filters.',
-  progress: 'No accounts in progress yet. Mark a lead as “Account created” once it is in the admin suite.',
+  progress: 'No accounts in progress yet. Mark a lead as “Account created” once its Clinket account exists.',
   live: 'Nobody is live yet.',
   skip: 'Nothing skipped.',
   missing: 'Every lead here has an email or phone.',

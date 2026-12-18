@@ -40,10 +40,10 @@ create table if not exists public.lead_progress (
   updated_by text,
   primary key (dataset, lead_id)
 );
--- Clinket setup (admin-suite account), separate from outreach. Same as migrations/001_clinket_setup.sql.
+-- Clinket setup (account created), separate from outreach. Same as migrations/001_clinket_setup.sql.
 alter table public.lead_progress
   add column if not exists setup_stage text,        -- created | profile | live | skip
-  add column if not exists clinket_ref text,        -- Clinket ID from the admin suite
+  add column if not exists clinket_ref text,        -- Clinket ID of their account
   add column if not exists setup_note  text,
   add column if not exists setup_at    timestamptz,
   add column if not exists setup_by    text;
