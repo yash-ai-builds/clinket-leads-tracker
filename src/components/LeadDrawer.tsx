@@ -4,7 +4,9 @@ import { FLAG, GEO_PRECISION, loadDetail, type LeadDetail } from '../lib/data';
 import { hasPreciseLocation } from '../lib/geo';
 import { dateIn, niceDate, OUTCOMES, STAGES, stageIndex } from '../lib/outcomes';
 import { explainScore, TIER_COLOR, TIER_HINT, TIER_LABEL, TIERS } from '../lib/scoring';
+import { SETUP_LABEL } from '../lib/setup';
 import { getTemplate, STATUS_COLOR, STATUS_LABEL, useStore } from '../lib/store';
+import SetupSection from './SetupSection';
 
 export default function LeadDrawer() {
   const i = useStore((s) => s.selected);
@@ -16,6 +18,7 @@ export default function LeadDrawer() {
   const me = useStore((s) => s.me);
   const set = useStore((s) => s.set);
   const updateLead = useStore((s) => s.updateLead);
+  const setupFirst = useStore((s) => s.view === 'setup');
   const [det, setDet] = useState<LeadDetail | null>(null);
   const [note, setNote] = useState('');
   const [saved, setSaved] = useState<string | null>(null);
@@ -150,6 +153,7 @@ export default function LeadDrawer() {
         </div>
 
         <div className="drawer-b">
+          {setupFirst && <SetupSection i={i} det={det} />}
           <section className="sec">
             <h4>1 · Reach out</h4>
             <div className="big-actions">
@@ -258,13 +262,15 @@ export default function LeadDrawer() {
                       {new Date(h.t).toLocaleDateString()} · {h.by}
                     </span>
                     <div>
-                      {h.note && h.note !== STATUS_LABEL[h.s!] ? h.note : h.s ? STATUS_LABEL[h.s] : h.o ? `Assigned to ${h.o}` : ''}
+                      {h.note && h.note !== STATUS_LABEL[h.s!] ? h.note : h.s ? STATUS_LABEL[h.s] : h.k ? `Clinket: ${h.k === 'none' ? 'setup cleared' : SETUP_LABEL[h.k]}` : h.o ? `Assigned to ${h.o}` : ''}
                     </div>
                   </li>
                 ))}
               </ul>
             )}
           </section>
+
+          {!setupFirst && <SetupSection i={i} det={det} />}
 
           <details className="more">
             <summary>Intro message</summary>

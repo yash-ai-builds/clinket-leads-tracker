@@ -28,6 +28,7 @@ A short welcome tour shows on first visit (reopen it with **How it works** in th
 | **Map** | All leads by area (darker = better). Toggle tiers, switch Light/Streets, names appear when zoomed in. Hand out the best leads in an area to a team member. |
 | **All leads** | Search, sort and export the full list. Select rows to add them to someone's list. |
 | **Pipeline** | Everyone's leads in 5 columns: To contact → Contacted → Interested → Signed up, plus Closed. Drag cards to move them. |
+| **Setup** | Create Clinket accounts in the admin suite from the data we already have, without contacting the business. Queues: *Ready to set up* (unique email or mobile), *Check first* (landline or shared contact), *In progress*, *Live*, *Skipped*. Each lead shows the “Add a provider” fields ready to copy; mark it *Account created → Profile filled → Live on Clinket* and paste its Clinket ID. Export a CSV for *Provider import*. |
 | **Insights** | Charts for planning: where the best leads are (city × category), category and city breakdowns, data coverage. |
 
 **Working a lead:** open it, then (1) Call, WhatsApp or Email with the intro message pre-filled, and (2) tap what happened: *No answer*, *Call back later*, *Interested*, *Signed up*, *Not interested* or *Wrong number*. Follow-up reminders are set automatically and come back on Today when they're due.
@@ -42,24 +43,25 @@ Every weight, category priority, focus city/locality and tier cut-off can be cha
 - Ontario: Clinket's live categories (Salon & Beauty, Wellness, Tutoring, plus Cleaning) in Hamilton and Toronto.
 - India: the Ahmedabad GTM pilot (beauty, electrician, plumber, cleaning) with the Bopal, South Bopal and Shela micro-market. Hospitals and clinics are set to low priority.
 
-## Team setup: GitHub Pages + Supabase
+## Team setup: Netlify + Supabase
 
-The hosted version keeps the lead data and everyone's progress in Supabase, behind sign-in. The website (GitHub Pages) only serves the app itself, and lead data is never in this repo, so nothing scraped is public.
+The hosted version keeps the lead data and everyone's progress in Supabase, behind sign-in. Netlify only serves the app itself, and lead data is never in this repo, so nothing scraped is public.
 
 | Piece | Where |
 |---|---|
-| App | GitHub Pages, built by `.github/workflows/deploy.yml` on every push to `main` (`netlify.toml` is there if you'd rather host on Netlify). |
+| App | Netlify, built from this (private) repo on every push to `main` (see `netlify.toml`). |
 | Sign-in | Email + password. Admins create accounts in the Supabase SQL Editor (`supabase/team.sql`). No emails are sent. |
 | Lead data | Private Storage bucket `lead-data` (team members only) |
-| Progress | Table `lead_progress`: one row per lead touched, live updates to everyone. Newest change wins; edits made offline are queued and sent later. |
+| Progress | Table `lead_progress`: one row per lead touched (outreach status and Clinket setup stage), live updates to everyone. Newest change wins; edits made offline are queued and sent later. |
 | Shared settings | Table `app_settings`: scoring weights and intro message |
 
 One-time setup:
 1. **Supabase → SQL Editor:** run `supabase/schema.sql`, then `supabase/team.sql`. Then add yourself:
    `select add_teammate('you@example.com', 'Your Name', 'a-strong-password', 'admin');`
+   (Set up before the Setup tab existed? Run `supabase/migrations/001_clinket_setup.sql` once.)
 2. **Supabase → Authentication → Sign In / Providers:** turn off *Allow new users to sign up*.
 3. **Upload the data:** copy `.env.example` to `.env.local` and fill in the URL, publishable key and secret key. Then run `npm run build:data && npm run upload:data`. Re-run whenever the data changes.
-4. **GitHub → Settings → Pages:** Source = GitHub Actions. The site is then at `https://<owner>.github.io/clinket-leads-tracker/`.
+4. **Netlify:** import this repo, and under *Environment variables* set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the publishable key), plus `VITE_CLINKET_ADMIN_URL` if the admin suite isn't the dev one. Build settings come from `netlify.toml`.
 
 Managing people (SQL Editor):
 ```sql

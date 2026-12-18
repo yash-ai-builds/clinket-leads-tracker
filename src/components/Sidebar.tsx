@@ -5,6 +5,7 @@ import { activeFilterCount, SMART_LISTS } from '../lib/filters';
 import { TIER_COLOR, TIER_HINT, TIER_LABEL, TIERS } from '../lib/scoring';
 import { emptyFilters, STATUS_COLOR, STATUSES, useStore, type Filters } from '../lib/store';
 import { fmt } from '../lib/useLeads';
+import { SETUP_COLOR } from '../lib/setup';
 import MultiSelect from './MultiSelect';
 
 const ICONS: Record<string, typeof Mail> = { call: PhoneCall, email: Mail, web: Globe, wa: MessageCircle, star: Star, hand: Hand, check: ListChecks };
@@ -21,7 +22,7 @@ export default function Sidebar({ filtered }: { filtered: Int32Array }) {
   const set = useStore((s) => s.set);
 
   const advancedCount =
-    +(f.tiers.length > 0) + +(f.regions.length > 0) + +(f.statuses.length > 0) + +(f.owner !== '') + Object.values(f.has).filter(Boolean).length + +f.hideFlagged;
+    +(f.tiers.length > 0) + +(f.regions.length > 0) + +(f.statuses.length > 0) + +(f.owner !== '') + Object.values(f.has).filter(Boolean).length + +f.hideFlagged + +(f.setups.length > 0);
   const [more, setMore] = useState(false);
 
   const counts = useMemo(() => {
@@ -182,6 +183,18 @@ export default function Sidebar({ filtered }: { filtered: Int32Array }) {
           </section>
 
           <section>
+            <div className="side-h">Clinket setup</div>
+            <div className="chips">
+              {SETUP_CHIPS.map((c) => (
+                <button key={c.id} className={`chip ${f.setups.includes(c.id) ? 'on' : ''}`} title={c.hint} onClick={() => setFilters({ setups: toggleIn(f.setups, c.id) })}>
+                  {c.color && <span className="dot" style={{ background: c.color }} />}
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section>
             <div className="side-h">Assigned to</div>
             <select className="inp" value={f.owner} onChange={(e) => setFilters({ owner: e.target.value })}>
               <option value="">Anyone</option>
@@ -229,3 +242,11 @@ function Chip({ on, onClick, label }: { on: boolean; onClick: () => void; label:
     </button>
   );
 }
+
+const SETUP_CHIPS: { id: Filters['setups'][number]; label: string; hint: string; color?: string }[] = [
+  { id: 'ready', label: 'Ready to set up', hint: 'Not set up yet, with a unique email or mobile' },
+  { id: 'check', label: 'Check first', hint: 'Not set up yet, landline or shared contact only' },
+  { id: 'created', label: 'Account created', hint: 'Account is in the admin suite', color: SETUP_COLOR.created },
+  { id: 'profile', label: 'Profile filled', hint: 'Profile filled, not live yet', color: SETUP_COLOR.profile },
+  { id: 'live', label: 'Live', hint: 'Live on Clinket', color: SETUP_COLOR.live },
+];

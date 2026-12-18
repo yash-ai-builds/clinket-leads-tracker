@@ -4,6 +4,7 @@
 // - The database ignores an update older than what it already has (see supabase/schema.sql).
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import type { SetupStage } from './setup';
 import { LS, setPushHook, setSettingsHook, useStore, type Pipeline, type PipelineEntry, type Status } from './store';
 
 type Row = {
@@ -16,6 +17,11 @@ type Row = {
   history: PipelineEntry['h'] | null;
   updated_at: string;
   updated_by: string | null;
+  setup_stage: string | null;
+  clinket_ref: string | null;
+  setup_note: string | null;
+  setup_at: string | null;
+  setup_by: string | null;
 };
 
 const toEntry = (r: Row): PipelineEntry => ({
@@ -25,6 +31,11 @@ const toEntry = (r: Row): PipelineEntry => ({
   ...(r.follow_up ? { f: r.follow_up } : {}),
   u: Date.parse(r.updated_at),
   h: r.history ?? [],
+  ...(r.setup_stage ? { k: r.setup_stage as SetupStage } : {}),
+  ...(r.clinket_ref ? { c: r.clinket_ref } : {}),
+  ...(r.setup_note ? { kn: r.setup_note } : {}),
+  ...(r.setup_at ? { ku: Date.parse(r.setup_at) } : {}),
+  ...(r.setup_by ? { kb: r.setup_by } : {}),
 });
 
 const toRow = (ds: string, id: string, e: PipelineEntry, me: string): Row => ({
@@ -37,6 +48,11 @@ const toRow = (ds: string, id: string, e: PipelineEntry, me: string): Row => ({
   history: e.h ?? [],
   updated_at: new Date(e.u).toISOString(),
   updated_by: me,
+  setup_stage: e.k ?? null,
+  clinket_ref: e.c || null,
+  setup_note: e.kn || null,
+  setup_at: e.ku ? new Date(e.ku).toISOString() : null,
+  setup_by: e.kb || null,
 });
 
 /** Union of two histories (same event = same time + author), oldest first. */
@@ -44,6 +60,12 @@ function mergeHistory(a: PipelineEntry['h'] = [], b: PipelineEntry['h'] = []) {
   const seen = new Map<string, NonNullable<PipelineEntry['h']>[number]>();
   for (const h of [...a, ...b]) seen.set(`${h.t}|${h.by ?? ''}`, h);
   return [...seen.values()].sort((x, y) => x.t - y.t).slice(-50);
+}
+
+/** Supabase errors, with a hint when the setup columns were never added. */
+function explain(e: unknown) {
+  const m = (e as Error)?.message ?? String(e);
+  return /setup_|clinket_ref/.test(m) ? 'The database needs the Clinket setup columns: run supabase/migrations/001_clinket_setup.sql in the Supabase SQL editor. Your changes are kept on this computer until then.' : m;
 }
 
 let ds = '';
@@ -103,7 +125,7 @@ async function flush() {
     setSync({ state: left.size ? 'saving' : 'live', error: undefined });
     if (left.size) schedule(200);
   } catch (e) {
-    setSync({ state: 'error', error: (e as Error).message ?? String(e) });
+    setSync({ state: 'error', error: explain(e) });
     schedule(15000); // retry
   } finally {
     flushing = false;

@@ -3,6 +3,7 @@ import type { Dataset, DatasetMeta } from './data';
 import { defaultScoring, type ScoringConfig } from './scoring';
 import type { Near } from './geo';
 import { CLOUD, type Member } from './supabase';
+import type { SetupStage } from './setup';
 
 // ---------------------------------------------------------------- pipeline
 export const STATUSES = [
@@ -33,9 +34,17 @@ export type PipelineEntry = {
   n?: string; // notes
   f?: string; // follow-up date yyyy-mm-dd
   u: number; // updated at (ms)
-  h?: { t: number; s?: Status; o?: string; by?: string; note?: string }[];
+  h?: { t: number; s?: Status; o?: string; k?: SetupStage | 'none'; by?: string; note?: string }[];
+  // Clinket setup (admin-suite account), independent of outreach
+  k?: SetupStage;
+  c?: string; // Clinket ID from the admin suite
+  kn?: string; // setup note (e.g. why skipped)
+  ku?: number; // when the setup stage last changed (ms)
+  kb?: string; // who changed it
 };
 export type Pipeline = Record<string, PipelineEntry>;
+/** A change to a lead. k: '' clears the setup stage. */
+export type LeadPatch = Partial<Omit<PipelineEntry, 'u' | 'h' | 'k' | 'ku' | 'kb'>> & { k?: SetupStage | '' };
 
 // ---------------------------------------------------------------- filters
 export type Filters = {
@@ -60,7 +69,9 @@ export type Filters = {
   focusOnly: boolean; // only focus categories
   bbox: [number, number, number, number] | null; // [w,s,e,n] from map "use this area"
   near: Near | null; // only leads within near.km of a point
+  setups: SetupFilter[]; // Clinket setup: any of these
 };
+export type SetupFilter = 'ready' | 'check' | 'missing' | SetupStage;
 
 export const emptyFilters = (): Filters => ({
   q: '',
@@ -75,9 +86,10 @@ export const emptyFilters = (): Filters => ({
   focusOnly: false,
   bbox: null,
   near: null,
+  setups: [],
 });
 
-export type View = 'home' | 'nearby' | 'map' | 'leads' | 'pipeline' | 'insights';
+export type View = 'home' | 'nearby' | 'map' | 'leads' | 'pipeline' | 'setup' | 'insights';
 export type SyncState = { state: 'off' | 'loading' | 'live' | 'saving' | 'error'; pending: number; error?: string };
 
 // ---------------------------------------------------------------- persistence
@@ -136,8 +148,8 @@ type State = {
   setFilters: (p: Partial<Filters>) => void;
   resetFilters: () => void;
   setScoring: (s: ScoringConfig) => void;
-  updateLead: (id: string, patch: Partial<Omit<PipelineEntry, 'u' | 'h'>>, note?: string) => void;
-  bulkUpdate: (ids: string[], patch: Partial<Omit<PipelineEntry, 'u' | 'h'>>) => void;
+  updateLead: (id: string, patch: LeadPatch, note?: string) => void;
+  bulkUpdate: (ids: string[], patch: LeadPatch) => void;
   importPipeline: (p: Pipeline) => number;
   setTeam: (team: string[]) => void;
   setMe: (me: string) => void;
@@ -194,9 +206,14 @@ export const useStore = create<State>((set, get) => ({
     const ev: NonNullable<PipelineEntry['h']>[number] = { t: Date.now(), by: me };
     if (patch.s && patch.s !== prev.s) ev.s = patch.s;
     if (patch.o !== undefined && patch.o !== prev.o) ev.o = patch.o || '(unassigned)';
+    const setupChanged = patch.k !== undefined && (patch.k || undefined) !== prev.k;
+    if (setupChanged) ev.k = patch.k || 'none';
     if (note) ev.note = note;
-    if (ev.s || ev.o || ev.note) h.push(ev);
-    const next = { ...pipeline, [id]: { ...prev, ...patch, u: Date.now(), h: h.slice(-50) } };
+    if (ev.s || ev.o || ev.k || ev.note) h.push(ev);
+    const t = Date.now();
+    const merged = { ...prev, ...patch, u: t, h: h.slice(-50), ...(setupChanged ? { ku: t, kb: me } : {}) };
+    if (!merged.k) delete merged.k;
+    const next = { ...pipeline, [id]: merged as PipelineEntry };
     LS.set(pipeKey(datasetId), next);
     set({ pipeline: next });
     pushHook?.(datasetId, [id]);
@@ -207,8 +224,17 @@ export const useStore = create<State>((set, get) => ({
     const t = Date.now();
     for (const id of ids) {
       const prev = next[id] ?? { s: 'new' as Status, u: 0 };
-      const ev = { t, by: me, ...(patch.s ? { s: patch.s } : {}), ...(patch.o !== undefined ? { o: patch.o || '(unassigned)' } : {}) };
-      next[id] = { ...prev, ...patch, u: t, h: [...(prev.h ?? []), ev].slice(-50) };
+      const setupChanged = patch.k !== undefined && (patch.k || undefined) !== prev.k;
+      const ev = {
+        t,
+        by: me,
+        ...(patch.s ? { s: patch.s } : {}),
+        ...(patch.o !== undefined ? { o: patch.o || '(unassigned)' } : {}),
+        ...(setupChanged ? { k: patch.k || ('none' as const) } : {}),
+      };
+      const merged = { ...prev, ...patch, u: t, h: [...(prev.h ?? []), ev].slice(-50), ...(setupChanged ? { ku: t, kb: me } : {}) };
+      if (!merged.k) delete merged.k;
+      next[id] = merged as PipelineEntry;
     }
     LS.set(pipeKey(datasetId), next);
     set({ pipeline: next });

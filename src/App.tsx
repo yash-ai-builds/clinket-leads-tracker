@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChartColumn, CircleQuestionMark, Cloud, CloudOff, House, List, LocateFixed, LogOut, Map as MapIcon, Settings, SquareKanban } from 'lucide-react';
+import { ChartColumn, CircleQuestionMark, Cloud, CloudOff, House, List, LocateFixed, LogOut, Map as MapIcon, Settings, SquareKanban, UserPlus } from 'lucide-react';
 import logo from './assets/brand/clinket-logo.svg';
 import { CLOUD, supabase } from './lib/supabase';
 import { startSync } from './lib/sync';
 import Nearby from './components/Nearby';
+import Setup from './components/Setup';
 import { loadDataset, loadManifest } from './lib/data';
 import { loadDatasetState, useStore, type View } from './lib/store';
 import { useFiltered, useScoresSync } from './lib/useLeads';
@@ -23,6 +24,7 @@ const VIEWS: { id: View; label: string; icon: typeof MapIcon; title: string }[] 
   { id: 'map', label: 'Map', icon: MapIcon, title: 'All leads on a map' },
   { id: 'leads', label: 'All leads', icon: List, title: 'Search and export the full list' },
   { id: 'pipeline', label: 'Pipeline', icon: SquareKanban, title: 'Track who you contacted' },
+  { id: 'setup', label: 'Setup', icon: UserPlus, title: 'Create Clinket accounts from the data we have, and track them to live' },
   { id: 'insights', label: 'Insights', icon: ChartColumn, title: 'Charts for planning' },
 ];
 
@@ -144,6 +146,7 @@ export default function App() {
             {view === 'map' && <MapView idx={filtered} />}
             {view === 'leads' && <LeadsTable idx={filtered} />}
             {view === 'pipeline' && <PipelineView idx={filtered} />}
+            {view === 'setup' && <Setup idx={filtered} />}
             {view === 'insights' && <Insights idx={filtered} />}
           </main>
         </div>

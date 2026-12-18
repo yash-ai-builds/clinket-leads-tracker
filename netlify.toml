@@ -1,14 +1,14 @@
-# Netlify: "Add new site" -> "Import an existing project" -> pick this GitHub repo. Nothing else to set.
+# Netlify: Add new project -> Import an existing project -> GitHub -> this repo.
+# Set these in Netlify -> Project configuration -> Environment variables (not here):
+#   VITE_SUPABASE_URL        https://<project>.supabase.co
+#   VITE_SUPABASE_ANON_KEY   the publishable key (sb_publishable_...), never the secret key
+#   VITE_CLINKET_ADMIN_URL   optional: admin-suite page that the Setup tab links to
 [build]
   command = "npm run build"
   publish = "dist"
 
 [build.environment]
   NODE_VERSION = "24"
-  # Public by design: the publishable key only allows what the row-level-security rules allow,
-  # and lead data is only served to signed-in team members.
-  VITE_SUPABASE_URL = "https://kcuymtfptmvsefivefsk.supabase.co"
-  VITE_SUPABASE_ANON_KEY = "sb_publishable_0K9hAZvS0ATfAt3x2FKYOg_WF2iOJml"
   VITE_DATA_SOURCE = "supabase"
 
 [[headers]]
@@ -17,3 +17,8 @@
     X-Frame-Options = "DENY"
     Referrer-Policy = "strict-origin-when-cross-origin"
     X-Content-Type-Options = "nosniff"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

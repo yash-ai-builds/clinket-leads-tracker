@@ -1,6 +1,7 @@
 import { FLAG, type Dataset } from './data';
 import { distKm, NEAR_MAX_GEOP } from './geo';
 import type { ScoringConfig } from './scoring';
+import { setupInfo } from './setup';
 import { emptyFilters, type Filters, type Pipeline, type Status } from './store';
 
 export function applyFilters(
@@ -21,6 +22,9 @@ export function applyFilters(
   const statusSet = f.statuses.length ? new Set<Status>(f.statuses) : null;
   const areaMatch = q ? new Set(d.areas.map((a, i) => (a.toLowerCase().includes(q) ? i : -1)).filter((i) => i >= 0)) : null;
   const h = f.has;
+  const setupSet = f.setups.length ? new Set<string>(f.setups) : null;
+  const readiness = setupSet ? setupInfo(d).readiness : null;
+  const READY_KEY = ['ready', 'check', 'missing'];
   const bb = f.bbox;
   const nr = f.near;
   const nrLat = nr ? nr.km / 111.32 : 0;
@@ -48,6 +52,10 @@ export function applyFilters(
       const la = d.lat[i], lo = d.lng[i];
       if (Math.abs(la - nr.lat) > nrLat || Math.abs(lo - nr.lng) > nrLng) continue;
       if (distKm(nr.lat, nr.lng, la, lo) > nr.km) continue;
+    }
+    if (setupSet) {
+      const k = pipeline[d.id[i]]?.k;
+      if (!setupSet.has(k ?? READY_KEY[readiness![i]])) continue;
     }
     if (statusSet || f.owner) {
       const e = pipeline[d.id[i]];
@@ -84,6 +92,7 @@ export function activeFilterCount(f: Filters) {
   if (f.focusOnly) n++;
   if (f.bbox) n++;
   if (f.near) n++;
+  if (f.setups.length) n++;
   return n;
 }
 
