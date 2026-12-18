@@ -7,6 +7,7 @@ import { TIER_COLOR, TIERS } from '../lib/scoring';
 import { STATUS_COLOR, STATUS_LABEL, STATUSES, statusOf, useStore, type Status } from '../lib/store';
 import { fmt } from '../lib/useLeads';
 import ProfileBadge from './ProfileBadge';
+import BizLogo from './BizLogo';
 import { stageOf } from '../lib/setup';
 
 type SortKey = 'score' | 'name' | 'cat' | 'city' | 'rating' | 'status' | 'owner' | 'clinket';
@@ -175,12 +176,15 @@ export default function LeadsTable({ idx }: { idx: Int32Array }) {
                     {scores.score[i]}
                   </span>
                 </div>
-                <div>
+                <div className="biz">
+                  <BizLogo i={i} size={30} />
+                  <div style={{ minWidth: 0 }}>
                   <div className="nm">{d.name[i]}</div>
                   <div className="sub">
                     {fl & (FLAG.dup | FLAG.sharedPhone) ? '⚠ check duplicate · ' : ''}
                     {d.cats[d.cat[i]].label} · {d.area[i] >= 0 ? d.areas[d.area[i]] + ', ' : ''}
                     {d.cities[d.city[i]] ?? ''}
+                  </div>
                   </div>
                 </div>
                 <div className="num">

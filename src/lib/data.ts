@@ -12,6 +12,7 @@ export const FLAG = {
   desc: 128,
   multiSource: 256,
   merged: 512,
+  logo: 1024,
 } as const;
 
 export const GEO_PRECISION = ['Exact (Google listing)', 'Postal code', 'Locality / postal district', 'City centre (approximate)', 'Not mapped'];
@@ -26,6 +27,7 @@ export type DatasetMeta = {
   stats: { read: number; merged: number; skippedNoName: number; bySource: Record<string, number> };
   geoPrecision: number[];
   detailShards: number;
+  logos?: number;
 };
 
 export type Dataset = {
@@ -57,6 +59,8 @@ export type Dataset = {
   reviews: Int32Array; // -1 = unknown
   completeness: Int8Array; // -1 = unknown
   srcMask: Uint16Array;
+  /** logo image URL by row (only businesses that have one) */
+  logo: Map<number, string>;
   indexById: Map<string, number>;
 };
 
@@ -113,6 +117,10 @@ type RawIndex = {
 };
 
 export async function loadDataset(id: string, onProgress?: (p: number) => void): Promise<Dataset> {
+  // logos are optional (older data has no logo file)
+  const logosP = fetchData(`${id}-logos.json`)
+    .then((r) => (r.ok ? (r.json() as Promise<Record<string, string>>) : {}))
+    .catch(() => ({}) as Record<string, string>);
   const res = await fetchData(`${id}.json`);
   if (!res.ok || !res.body) throw new Error(`Could not load dataset ${id}`);
   const total = Number(res.headers.get('content-length')) || 0;
@@ -157,6 +165,7 @@ export async function loadDataset(id: string, onProgress?: (p: number) => void):
     reviews: new Int32Array(n),
     completeness: new Int8Array(n),
     srcMask: new Uint16Array(n),
+    logo: new Map(),
     indexById: new Map(),
   };
   for (let i = 0; i < n; i++) {
@@ -176,12 +185,17 @@ export async function loadDataset(id: string, onProgress?: (p: number) => void):
     d.phone[i] = r[F.phone] as string;
     d.email[i] = r[F.email] as string;
     d.website[i] = r[F.website] as string;
-    d.flags[i] = r[F.flags] as number;
+    d.flags[i] = (r[F.flags] as number) & ~FLAG.logo; // set from the logo file below
     d.rating[i] = r[F.rating] == null ? NaN : (r[F.rating] as number);
     d.reviews[i] = r[F.reviews] == null ? -1 : (r[F.reviews] as number);
     d.completeness[i] = r[F.completeness] == null ? -1 : (r[F.completeness] as number);
     d.srcMask[i] = r[F.srcMask] as number;
     d.indexById.set(d.id[i], i);
+  }
+  const logos = await logosP;
+  for (const [lid, url] of Object.entries(logos)) {
+    const i = d.indexById.get(lid);
+    if (i != null && /^https:\/\//.test(url)) (d.logo.set(i, url), (d.flags[i] |= FLAG.logo));
   }
   return d;
 }

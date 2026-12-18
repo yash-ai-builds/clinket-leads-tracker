@@ -2,7 +2,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 
 // Production builds get a Content-Security-Policy: the page may only load code from itself and
-// only talk to Supabase and the map tiles. GitHub Pages can't send security headers, so it's a <meta>.
+// only talk to Supabase and the map tiles (images, e.g. business logos, may come from any https address). GitHub Pages can't send security headers, so it's a <meta>.
 function securityMeta(env: Record<string, string>): Plugin {
   const supa = (env.VITE_SUPABASE_URL || '').replace(/\/$/, '')
   const connect = ["'self'", 'https://tiles.openfreemap.org', ...(supa ? [supa, supa.replace(/^https/, 'wss')] : [])]
@@ -10,7 +10,7 @@ function securityMeta(env: Record<string, string>): Plugin {
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https://tiles.openfreemap.org",
+    "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     `connect-src ${connect.join(' ')}`,
     "worker-src 'self' blob:",

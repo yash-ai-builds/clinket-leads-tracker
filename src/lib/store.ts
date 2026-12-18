@@ -60,6 +60,8 @@ export type Filters = {
     email?: boolean;
     website?: boolean;
     noWebsite?: boolean;
+    logo?: boolean;
+    noLogo?: boolean;
     mobile?: boolean;
     social?: boolean;
     rated?: boolean; // rating >= 4.5

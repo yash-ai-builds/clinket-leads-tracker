@@ -111,12 +111,12 @@ const esc = (v: unknown) => {
 export async function exportProfilesCsv(d: Dataset, idx: number[], name: string, onProgress?: (p: number) => void) {
   const det = await loadDetails(d, idx.map((i) => d.id[i]), onProgress);
   const pipeline = useStore.getState().pipeline;
-  const header = ['business', 'email', 'phone', 'dialling_code', 'country', 'first_name', 'last_name', 'city', 'clinket_profile', 'clinket_id', 'lead_id'];
+  const header = ['business', 'email', 'phone', 'dialling_code', 'country', 'first_name', 'last_name', 'city', 'category', 'website', 'logo_url', 'clinket_profile', 'clinket_id', 'lead_id'];
   const rows = [header.join(',')];
   for (const i of idx) {
     const f = profileDetails(d, i, det.get(d.id[i]));
     const e = pipeline[d.id[i]];
-    rows.push([f.business, f.email, f.phone, f.dial, f.country, f.first, f.last, d.cities[d.city[i]] ?? '', STAGE[stageOf(e)].label, e?.c ?? '', d.id[i]].map(esc).join(','));
+    rows.push([f.business, f.email, f.phone, f.dial, f.country, f.first, f.last, d.cities[d.city[i]] ?? '', d.cats[d.cat[i]].label, d.website[i], d.logo.get(i) ?? '', STAGE[stageOf(e)].label, e?.c ?? '', d.id[i]].map(esc).join(','));
   }
   download(`${name}.csv`, rows.join('\r\n'));
 }

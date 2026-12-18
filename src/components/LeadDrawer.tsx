@@ -7,6 +7,7 @@ import { explainScore, TIER_COLOR, TIER_HINT, TIER_LABEL, TIERS } from '../lib/s
 import { STAGE } from '../lib/setup';
 import { getTemplate, STATUS_COLOR, STATUS_LABEL, useStore } from '../lib/store';
 import ProfileCard from './ProfileCard';
+import BizLogo from './BizLogo';
 
 export default function LeadDrawer() {
   const i = useStore((s) => s.selected);
@@ -104,7 +105,10 @@ export default function LeadDrawer() {
           <X size={18} />
         </button>
         <div className="drawer-h">
-          <h2>{d.name[i]}</h2>
+          <div className="drawer-title">
+            <BizLogo i={i} size={44} />
+            <h2>{d.name[i]}</h2>
+          </div>
           <div className="muted" style={{ fontSize: 13 }}>
             {d.cats[d.cat[i]].label} · {area ? `${area}, ` : ''}
             {city}

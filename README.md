@@ -28,7 +28,7 @@ A short welcome tour shows on first visit (reopen it with **How it works** in th
 | **Map** | All leads by area (darker = better). Toggle tiers, switch Light/Streets, names appear when zoomed in. Hand out the best leads in an area to a team member. |
 | **All leads** | Search, sort and export the full list. Select rows to add them to someone's list. |
 | **Pipeline** | Everyone's leads in 5 columns: To contact → Contacted → Interested → Signed up, plus Closed. Drag cards to move them. |
-| **Profiles** | Put businesses on Clinket using the details we already have, without contacting them. **Start next profile** picks the best business nobody is working on and marks it as yours (teammates see it's taken), then the details panel walks you through it: copy the details, create the profile in Clinket, paste the Clinket ID, press **Done, it's on Clinket**. Every step has Undo. The tab shows the team's weekly goal, who is adding what right now, and lists for To add, Check first, Being added, Unfinished, On Clinket and Not adding. |
+| **Profiles** | Put businesses on Clinket using the details we already have, without contacting them. **Start next profile** picks the best business nobody is working on and marks it as yours (teammates see it's taken), then the details panel walks you through it: copy the details, create the profile in Clinket, paste the Clinket ID, press **Done, it's on Clinket**. Every step has Undo. The tab shows the team's weekly goal, who is adding what right now, and lists for To add, Check first, Being added, Unfinished, On Clinket and Not adding. **Work on** picks a city and a category (e.g. Hamilton + Plumbing) and shows 25 at a time with logo, website, email and phone; once you've made the profile in Clinket's business app, press **Mark as added**. |
 | **Insights** | Charts for planning: where the best leads are (city × category), category and city breakdowns, data coverage. |
 
 **Clinket profile mark:** everywhere a business appears (lists, table, pipeline cards, map, details panel) it carries the same mark: green Clinket mark = on Clinket, amber hourglass = being added, blue pencil = unfinished, grey mark = not on Clinket yet. On the map, businesses on Clinket get a green ring. The sidebar has a *Clinket profile* filter.
@@ -80,6 +80,16 @@ select email, name, role from team_members order by name;            -- who has 
 ```
 
 Without Supabase, **Settings → Save & share** still exports and imports pipeline files.
+
+## Logos and websites
+
+The scraped data has almost no logos (a few hundred, all India), so logos come from a separate scraping run:
+
+1. `npm run export:scrape -- ontario --city Hamilton --category plumbing --no-website` writes the businesses to look up to `enrich/to-scrape/` (lead_id, business, category, city, phone, website). Leave out `--city`/`--category` for everything. Without `--no-website` it only lists businesses that have a website; with it, also those without one (the run looks for their site first).
+2. The scraping run returns `enrich/<dataset>-logos.csv` with columns `lead_id,website,logo_url` (more columns are ignored). Any file in `enrich/` whose name starts with the dataset id is read.
+3. `npm run build:data && npm run upload:data`. A logo from the file replaces ours; a website only fills a gap. Logo URLs go in `<dataset>-logos.json` in the private bucket.
+
+`enrich/` is git-ignored like the rest of the lead data. Logos are shown straight from the business's own site (the page's CSP allows images from any https address), with initials when there is none.
 
 ## Data notes
 

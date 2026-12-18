@@ -275,6 +275,8 @@ function Details({ i, det, collapsed }: { i: number; det: LeadDetail | null; col
     ['Country', f.country],
     ['First name', f.first],
     ['Last name', f.last],
+    ['Website', d.website[i] ? (/^https?:/i.test(d.website[i]) ? d.website[i] : 'https://' + d.website[i]) : ''],
+    ['Logo', d.logo.get(i) ?? ''],
   ];
   const all = rows.filter(([, v]) => v).map(([l, v]) => `${l}: ${v}`).join('\n');
   const warn: string[] = [];
@@ -296,7 +298,15 @@ function Details({ i, det, collapsed }: { i: number; det: LeadDetail | null; col
         {rows.map(([label, v]) => (
           <div key={label} className="pf">
             <span className="l">{label}</span>
-            <span className={`v ${v ? '' : 'none'}`}>{v || 'not in our data'}</span>
+            <span className={`v ${v ? '' : 'none'}`}>
+              {v && (label === 'Website' || label === 'Logo') ? (
+                <a href={v} target="_blank" rel="noopener noreferrer" title={label === 'Logo' ? 'Open the image (right-click → Save image)' : 'Open their website'}>
+                  {label === 'Logo' ? 'Open logo image' : v.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '')}
+                </a>
+              ) : (
+                v || 'not in our data'
+              )}
+            </span>
             {v ? (
               <button className="ghost" title={`Copy ${label.toLowerCase()}`} onClick={() => copy(v, label)}>
                 {copied === label ? <Check size={13} color="var(--good)" /> : <Copy size={13} />}

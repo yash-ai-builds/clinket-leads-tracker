@@ -1,12 +1,14 @@
-import { useMemo, useState } from 'react';
-import { ArrowRight, Download, Mail, Phone, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Download, Globe, Mail, Phone, X } from 'lucide-react';
+import { FLAG } from '../lib/data';
 import { activeClaims, ago, CHECK, claimActive, countStages, exportProfilesCsv, profilesBy, READY, setStage, setupInfo, stageOf, startNextProfile } from '../lib/setup';
-import { TIER_COLOR, TIERS } from '../lib/scoring';
 import { LS, useStore } from '../lib/store';
 import { fmt } from '../lib/useLeads';
 import { activeFilterCount } from '../lib/filters';
 import { weekStart } from './Home';
 import ProfileBadge, { StageIcon } from './ProfileBadge';
+import BizLogo from './BizLogo';
+import PickOne from './PickOne';
 
 type Tab = 'ready' | 'check' | 'adding' | 'created' | 'live' | 'skip' | 'missing';
 const TABS: { id: Tab; label: string; hint: string }[] = [
@@ -18,11 +20,12 @@ const TABS: { id: Tab; label: string; hint: string }[] = [
   { id: 'skip', label: 'Not adding', hint: 'Closed, not a fit or wrong details' },
   { id: 'missing', label: 'No contact info', hint: 'No email and no phone' },
 ];
-const PAGE = 150;
+const PAGE = 25;
+const siteUrl = (w: string) => (/^https?:/i.test(w) ? w : 'https://' + w);
+const siteLabel = (w: string) => w.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
 
 export default function Setup({ idx }: { idx: Int32Array }) {
   const d = useStore((s) => s.dataset)!;
-  const scores = useStore((s) => s.scores)!;
   const pipeline = useStore((s) => s.pipeline);
   const filters = useStore((s) => s.filters);
   const me = useStore((s) => s.me);
@@ -31,7 +34,11 @@ export default function Setup({ idx }: { idx: Int32Array }) {
   const setGoal = useStore((s) => s.setProfileGoal);
   const [tab, setTab] = useState<Tab>('ready');
   const [sel, setSel] = useState<Set<number>>(new Set());
-  const [show, setShow] = useState(PAGE);
+  const [page, setPage] = useState(0);
+  // businesses marked on this page stay in view (with their new mark) until you change page
+  const [kept, setKept] = useState<Set<number>>(new Set());
+  const setFilters = useStore((s) => s.setFilters);
+  const listTop = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [editGoal, setEditGoal] = useState(false);
   const [howSeen, setHowSeen] = useState(LS.get('profilesHowSeen', false));
@@ -50,15 +57,51 @@ export default function Setup({ idx }: { idx: Int32Array }) {
       const s = stageOf(pipeline[d.id[i]]);
       const r = info.readiness[i];
       const t: Tab = s !== 'none' ? s : r === READY ? 'ready' : r === CHECK ? 'check' : 'missing';
-      if (t === tab) out.push(i);
+      if (t === tab || kept.has(i)) out.push(i);
     }
     // queues: best score first (idx is sorted); everything else: most recent first
     if (tab === 'adding' || tab === 'created' || tab === 'live' || tab === 'skip') out.sort((a, b) => (pipeline[d.id[b]]?.ku ?? 0) - (pipeline[d.id[a]]?.ku ?? 0));
     return out;
-  }, [idx, pipeline, d, info, tab]);
+  }, [idx, pipeline, d, info, tab, kept]);
+
+  // a new list (other filters or tab) starts at page 1 (saving a change must not reset it)
+  useEffect(() => {
+    setPage(0);
+    setKept(new Set());
+    setSel(new Set());
+  }, [d, filters, tab]);
+
+  // city and category pickers: counts follow the other pick
+  const pickOpts = useMemo(() => {
+    const cat = new Array(d.cats.length).fill(0);
+    const city = new Array(d.cities.length).fill(0);
+    const cs = filters.cats.length ? new Set(filters.cats) : null;
+    const ys = filters.cities.length ? new Set(filters.cities) : null;
+    for (let i = 0; i < d.n; i++) {
+      if (!cs || cs.has(d.cat[i])) if (d.city[i] >= 0) city[d.city[i]]++;
+      if (!ys || ys.has(d.city[i])) cat[d.cat[i]]++;
+    }
+    return {
+      city: d.cities.map((label, value) => ({ value, label, count: city[value] })).filter((o) => o.count > 0).sort((a, b) => b.count - a.count),
+      cat: d.cats.map((c, value) => ({ value, label: c.label, count: cat[value] })).filter((o) => o.count > 0).sort((a, b) => b.count - a.count),
+    };
+  }, [d, filters.cats, filters.cities]);
 
   const count: Record<Tab, number> = { ready: c.ready, check: c.check, adding: c.adding, created: c.created, live: c.live, skip: c.skip, missing: c.missing };
-  const visible = rows.slice(0, show);
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE));
+  const pg = Math.min(page, pages - 1);
+  const visible = rows.slice(pg * PAGE, pg * PAGE + PAGE);
+  const goPage = (n: number) => {
+    setPage(n);
+    setKept(new Set());
+    setSel(new Set());
+    listTop.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+  const markAdded = (i: number) => {
+    setKept((k) => new Set(k).add(i));
+    setStage(d.id[i], 'live', { toast: `${d.name[i]} marked as added to Clinket.` });
+  };
+
   const allOn = visible.length > 0 && visible.every((i) => sel.has(i));
   const picked = [...sel];
   const nf = activeFilterCount(filters);
@@ -66,8 +109,6 @@ export default function Setup({ idx }: { idx: Int32Array }) {
 
   const pickTab = (t: Tab) => {
     setTab(t);
-    setSel(new Set());
-    setShow(PAGE);
   };
   const open = (i: number) => {
     const e = pipeline[d.id[i]];
@@ -85,6 +126,7 @@ export default function Setup({ idx }: { idx: Int32Array }) {
     const ids = picked.map((i) => d.id[i]);
     const st = useStore.getState();
     const before = ids.map((id) => ({ id, k: st.pipeline[id]?.k, c: st.pipeline[id]?.c ?? '', kn: st.pipeline[id]?.kn ?? '' }));
+    setKept((kp) => new Set([...kp, ...picked]));
     st.bulkUpdate(ids, { k, kn: kn ?? '' });
     st.notify(`${fmt(ids.length)} marked “${label}”.`, () => {
       for (const b of before) useStore.getState().updateLead(b.id, { k: (b.k === 'profile' ? 'created' : b.k) ?? '', c: b.c, kn: b.kn });
@@ -218,6 +260,20 @@ export default function Setup({ idx }: { idx: Int32Array }) {
       </div>
 
       <div className="card setup-card">
+        <div className="workbar">
+          <b>Work on</b>
+          <PickOne label="City" options={pickOpts.city} selected={filters.cities} onChange={(cities) => setFilters({ cities })} placeholder="Any city: type to pick" />
+          <PickOne label="Category" options={pickOpts.cat} selected={filters.cats} onChange={(cats) => setFilters({ cats })} placeholder="Any category: type to pick" />
+          <div className="chips">
+            <button className={`chip ${filters.has.website ? 'on' : ''}`} onClick={() => setFilters({ has: { ...filters.has, website: !filters.has.website || undefined, noWebsite: undefined } })}>
+              <Globe size={12} /> Has website
+            </button>
+            <button className={`chip ${filters.has.logo ? 'on' : ''}`} onClick={() => setFilters({ has: { ...filters.has, logo: !filters.has.logo || undefined, noLogo: undefined } })} title={`${fmt(d.logo.size)} businesses have a logo so far`}>
+              Has logo
+            </button>
+          </div>
+        </div>
+
         <div className="setup-tabs">
           {TABS.map((t) => (
             <button key={t.id} className={tab === t.id ? 'on' : ''} title={t.hint} onClick={() => pickTab(t.id)}>
@@ -228,16 +284,16 @@ export default function Setup({ idx }: { idx: Int32Array }) {
         </div>
         <div className="tab-hint">{TABS.find((t) => t.id === tab)!.hint}.</div>
 
-        <div className="setup-tools">
+        <div className="setup-tools" ref={listTop}>
           <label className="toggle">
             <input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(visible))} />
-            {sel.size ? `${fmt(sel.size)} selected` : 'Select'}
+            {sel.size ? `${fmt(sel.size)} selected` : 'Select page'}
           </label>
           {sel.size > 0 && (
             <>
               {tab !== 'live' && (
-                <button className="btn sm" onClick={() => bulk('live', 'On Clinket')}>
-                  <StageIcon k="live" size={12} /> Mark as On Clinket
+                <button className="btn sm" onClick={() => bulk('live', 'Added to Clinket')}>
+                  <Check size={13} /> Mark as added
                 </button>
               )}
               {tab !== 'skip' && (
@@ -256,8 +312,13 @@ export default function Setup({ idx }: { idx: Int32Array }) {
             </>
           )}
           <div className="grow" />
-          <button className="btn sm" disabled={!!busy || !rows.length} onClick={() => doExport(sel.size ? picked : rows.slice(0, 1000))} title="Business, email, phone, name, country and Clinket ID">
-            <Download size={13} /> {busy ?? (sel.size ? `Export ${fmt(sel.size)}` : `Export ${fmt(Math.min(1000, rows.length))}`)}
+          {rows.length > 0 && (
+            <span className="muted num" style={{ fontSize: 12.5 }}>
+              {fmt(pg * PAGE + 1)}–{fmt(pg * PAGE + visible.length)} of {fmt(rows.length)}
+            </span>
+          )}
+          <button className="btn sm" disabled={!!busy || !rows.length} onClick={() => doExport(sel.size ? picked : visible)} title="Business, email, phone, name, website, logo and Clinket ID">
+            <Download size={13} /> {busy ?? (sel.size ? `Export ${fmt(sel.size)}` : 'Export this page')}
           </button>
         </div>
 
@@ -267,18 +328,11 @@ export default function Setup({ idx }: { idx: Int32Array }) {
             const s = stageOf(e);
             const stale = s === 'adding' && !claimActive(e);
             const busyOther = s === 'adding' && !stale && e?.kb !== me;
-            const action =
-              s === 'none' || stale
-                ? { label: 'Start', cls: 'lime' }
-                : s === 'adding'
-                  ? busyOther
-                    ? null
-                    : { label: 'Continue', cls: 'lime' }
-                  : s === 'created'
-                    ? { label: 'Finish', cls: '' }
-                    : { label: 'Open', cls: '' };
+            const canMark = s === 'none' || stale || s === 'created' || (s === 'adding' && !busyOther);
+            const second = s === 'none' || stale ? 'Start' : s === 'adding' && !busyOther ? 'Continue' : s === 'live' || s === 'skip' ? 'Open' : null;
+            const web = d.website[i];
             return (
-              <div key={i} className={`su-row ${sel.has(i) ? 'sel' : ''}`} onClick={() => set({ selected: i })}>
+              <div key={i} className={`su-row ${sel.has(i) ? 'sel' : ''} ${kept.has(i) ? 'done' : ''}`} onClick={() => set({ selected: i })}>
                 <input
                   type="checkbox"
                   checked={sel.has(i)}
@@ -290,9 +344,7 @@ export default function Setup({ idx }: { idx: Int32Array }) {
                     setSel(n);
                   }}
                 />
-                <span className="tier-pill" style={{ background: TIER_COLOR[TIERS[scores.tier[i]]] }}>
-                  {scores.score[i]}
-                </span>
+                <BizLogo i={i} size={40} />
                 <div className="nm">
                   <div className="t">
                     <ProfileBadge id={d.id[i]} mode="icon" /> {d.name[i]}
@@ -300,6 +352,20 @@ export default function Setup({ idx }: { idx: Int32Array }) {
                   <div className="s">
                     {d.cats[d.cat[i]].label} · {d.area[i] >= 0 ? `${d.areas[d.area[i]]}, ` : ''}
                     {d.cities[d.city[i]] ?? ''}
+                  </div>
+                  <div className="w">
+                    {web ? (
+                      <a href={siteUrl(web)} target="_blank" rel="noopener noreferrer" onClick={(ev) => ev.stopPropagation()} title="Open their website in a new tab">
+                        <Globe size={12} /> {siteLabel(web).slice(0, 48)}
+                      </a>
+                    ) : (
+                      <span className="tiny">No website</span>
+                    )}
+                    {d.flags[i] & FLAG.logo ? (
+                      <a href={d.logo.get(i)} target="_blank" rel="noopener noreferrer" onClick={(ev) => ev.stopPropagation()} title="Open the logo image (right-click → Save image)">
+                        Logo
+                      </a>
+                    ) : null}
                   </div>
                 </div>
                 <span className={`ct ${d.email[i] ? (info.uniqueEmail[i] ? 'ok' : 'warn') : 'none'}`} title={d.email[i] ? (info.uniqueEmail[i] ? 'Email no other business uses' : 'Email shared with another business') : 'No email'}>
@@ -310,20 +376,30 @@ export default function Setup({ idx }: { idx: Int32Array }) {
                 </span>
                 <span className="sk">
                   {s !== 'none' && !stale && <ProfileBadge id={d.id[i]} />}
-                  {action ? (
-                    <button className={`btn sm ${action.cls}`} onClick={(ev) => (ev.stopPropagation(), open(i))}>
-                      {action.label}
+                  {second && (
+                    <button className="btn sm" onClick={(ev) => (ev.stopPropagation(), open(i))} title={second === 'Start' ? 'Mark it as yours and open the step-by-step card' : undefined}>
+                      {second}
                     </button>
-                  ) : null}
+                  )}
+                  {canMark && (
+                    <button className="btn sm good" onClick={(ev) => (ev.stopPropagation(), markAdded(i))} title="You’ve made their profile in Clinket’s business app">
+                      <Check size={13} /> Mark as added
+                    </button>
+                  )}
                 </span>
               </div>
             );
           })}
-          {rows.length > show && (
-            <div className="empty tiny">
-              Showing {fmt(show)} of {fmt(rows.length)}.{' '}
-              <button className="link-btn" onClick={() => setShow(show + PAGE)}>
-                Show more
+          {pages > 1 && (
+            <div className="pager">
+              <button className="btn sm" disabled={pg === 0} onClick={() => goPage(pg - 1)}>
+                <ChevronLeft size={14} /> Previous
+              </button>
+              <span className="num">
+                Page {fmt(pg + 1)} of {fmt(pages)}
+              </span>
+              <button className="btn sm" disabled={pg >= pages - 1} onClick={() => goPage(pg + 1)}>
+                Next 25 <ChevronRight size={14} />
               </button>
             </div>
           )}

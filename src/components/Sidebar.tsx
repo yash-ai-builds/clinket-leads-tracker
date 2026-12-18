@@ -56,6 +56,7 @@ export default function Sidebar({ filtered }: { filtered: Int32Array }) {
   const toggleIn = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
   const has = (k: keyof Filters['has'], v: boolean) => setFilters({ has: { ...f.has, [k]: v || undefined } });
   const nActive = activeFilterCount(f);
+  const logoCount = d.logo.size;
   const hasMobile = useMemo(() => d.flags.some((x) => (x & FLAG.mobile) !== 0), [d]);
 
   return (
@@ -174,6 +175,8 @@ export default function Sidebar({ filtered }: { filtered: Int32Array }) {
               <Chip on={!!f.has.email} onClick={() => has('email', !f.has.email)} label="Email" />
               <Chip on={!!f.has.website} onClick={() => setFilters({ has: { ...f.has, website: !f.has.website || undefined, noWebsite: undefined } })} label="Website" />
               <Chip on={!!f.has.noWebsite} onClick={() => setFilters({ has: { ...f.has, noWebsite: !f.has.noWebsite || undefined, website: undefined } })} label="No website" />
+              <Chip on={!!f.has.logo} onClick={() => setFilters({ has: { ...f.has, logo: !f.has.logo || undefined, noLogo: undefined } })} label={`Logo · ${fmt(logoCount)}`} />
+              <Chip on={!!f.has.noLogo} onClick={() => setFilters({ has: { ...f.has, noLogo: !f.has.noLogo || undefined, logo: undefined } })} label="No logo" />
               <Chip on={!!f.has.social} onClick={() => has('social', !f.has.social)} label="Social media" />
               <Chip on={!!f.has.rated} onClick={() => has('rated', !f.has.rated)} label="4.5★+" />
             </div>

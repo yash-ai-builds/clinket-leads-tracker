@@ -71,6 +71,63 @@ const domainOf = (url) => {
     return null;
   }
 };
+/** An http(s) URL we can show in the app (http is upgraded to https), or null. */
+const cleanUrl = (url) => {
+  if (!url || typeof url !== 'string') return null;
+  try {
+    const u = new URL(/^https?:/i.test(url.trim()) ? url.trim() : 'https://' + url.trim());
+    if (!/^https?:$/.test(u.protocol) || !u.hostname.includes('.')) return null;
+    u.protocol = 'https:';
+    const s = u.toString();
+    return s.length <= 500 ? s : null;
+  } catch {
+    return null;
+  }
+};
+
+// Optional enrichment (e.g. logos found by a scraping run): enrich/<dataset>*.csv, columns
+// lead_id, website, logo_url. A logo here replaces ours; a website only fills a gap. Git-ignored.
+function parseCsv(text) {
+  const rows = [];
+  let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"' && text[i + 1] === '"') (cell += '"'), i++;
+      else if (ch === '"') q = false;
+      else cell += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ',') row.push(cell), (cell = '');
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell), rows.push(row), (row = []), (cell = '');
+    } else cell += ch;
+  }
+  if (cell || row.length) row.push(cell), rows.push(row);
+  const head = (rows.shift() || []).map((h) => h.trim().toLowerCase().replace(/^\ufeff/, ''));
+  return rows.filter((r) => r.some((c) => c.trim())).map((r) => Object.fromEntries(head.map((h, i) => [h, (r[i] ?? '').trim()])));
+}
+function applyEnrichment(id, records) {
+  const dir = path.join(APP, 'enrich');
+  if (!fs.existsSync(dir)) return;
+  const byId = new Map(records.map((r) => [r.id, r]));
+  for (const f of fs.readdirSync(dir).filter((f) => f.startsWith(id) && f.endsWith('.csv')).sort()) {
+    let logos = 0, sites = 0, unknown = 0;
+    for (const row of parseCsv(fs.readFileSync(path.join(dir, f), 'utf8'))) {
+      const r = byId.get(row.lead_id);
+      if (!r) {
+        unknown++;
+        continue;
+      }
+      const logo = cleanUrl(row.logo_url);
+      if (logo) (r.logo = logo), logos++;
+      const site = cleanUrl(row.website);
+      if (site && !r.website) (r.website = site), sites++;
+    }
+    log(`  enrich/${f}: ${logos} logos, ${sites} new websites${unknown ? `, ${unknown} unknown lead_ids (skipped)` : ''}`);
+  }
+}
+
 // Directory / social hosts are shared by many businesses: never a dedupe key.
 const SHARED_HOSTS =
   /(facebook|instagram|justdial|sulekha|indiamart|google|goo\.gl|yellowpages|yelp|linkedin|twitter|x\.com|youtube|wix|blogspot|wordpress|business\.site|linktr|whatsapp|wa\.me|practo|lybrate|urbancompany|housejoy|tradeindia|bbb\.org|homestars|kijiji)/;
@@ -413,6 +470,7 @@ function normalise(p, country, fallbackCity) {
     emails,
     mobile,
     website: p.social?.website || null,
+    logo: cleanUrl(p.media?.logoUrl),
     facebook: p.social?.facebook || null,
     instagram: p.social?.instagram || null,
     owner: oc.fullName || [oc.firstName, oc.lastName].filter(Boolean).join(' ') || null,
@@ -434,7 +492,7 @@ function normalise(p, country, fallbackCity) {
 
 // Merge b into a (a is kept). Fill gaps, union lists.
 function merge(a, b) {
-  for (const k of ['street', 'postal', 'area', 'website', 'facebook', 'instagram', 'owner', 'ownerRole', 'desc', 'hours', 'rating', 'reviews', 'region', 'sub']) {
+  for (const k of ['street', 'postal', 'area', 'website', 'logo', 'facebook', 'instagram', 'owner', 'ownerRole', 'desc', 'hours', 'rating', 'reviews', 'region', 'sub']) {
     if (a[k] == null && b[k] != null) a[k] = b[k];
   }
   if (a.lat == null && b.lat != null) (a.lat = b.lat), (a.lng = b.lng);
@@ -577,6 +635,8 @@ function buildDataset({ id, label, country, currency, inputs, geo }) {
     }
   }
 
+  applyEnrichment(id, records);
+
   // dictionaries
   const dict = (vals) => {
     const counts = new Map();
@@ -591,7 +651,7 @@ function buildDataset({ id, label, country, currency, inputs, geo }) {
   const dSub = dict(records.map((r) => r.sub));
 
   // flags
-  const F = { mobile: 1, facebook: 2, instagram: 4, hours: 8, dup: 16, sharedPhone: 32, owner: 64, desc: 128, multiSource: 256, merged: 512 };
+  const F = { mobile: 1, facebook: 2, instagram: 4, hours: 8, dup: 16, sharedPhone: 32, owner: 64, desc: 128, multiSource: 256, merged: 512, logo: 1024 };
   const rows = records.map((r) => {
     let flags = 0;
     if (r.mobile) flags |= F.mobile;
@@ -604,6 +664,7 @@ function buildDataset({ id, label, country, currency, inputs, geo }) {
     if (r.desc) flags |= F.desc;
     if (r.sources.length > 1) flags |= F.multiSource;
     if ((r.mergedCount || 1) > 1) flags |= F.merged;
+    if (r.logo) flags |= F.logo;
     return [
       r.id,
       r.name,
@@ -638,6 +699,7 @@ function buildDataset({ id, label, country, currency, inputs, geo }) {
       stats,
       geoPrecision: precisionCounts,
       detailShards: DETAIL_SHARDS,
+      logos: records.filter((r) => r.logo).length,
     },
     fields: ['id', 'name', 'cat', 'sub', 'city', 'area', 'region', 'postal', 'lat', 'lng', 'geoP', 'phone', 'email', 'website', 'flags', 'rating', 'reviews', 'completeness', 'srcMask'],
     flagBits: F,
@@ -652,6 +714,8 @@ function buildDataset({ id, label, country, currency, inputs, geo }) {
     rows,
   };
   fs.writeFileSync(path.join(OUT, `${id}.json`), JSON.stringify(index));
+  // logo URLs: a small separate file, so the index stays lean
+  fs.writeFileSync(path.join(OUT, `${id}-logos.json`), JSON.stringify(Object.fromEntries(records.filter((r) => r.logo).map((r) => [r.id, r.logo]))));
 
   // detail shards
   const shards = Array.from({ length: DETAIL_SHARDS }, () => ({}));
