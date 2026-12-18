@@ -69,7 +69,7 @@ export default function Guide() {
       title: 'Start each day on “Today”',
       body: (
         <p>
-          <b>Today</b> shows your list, your week, and the leads closest to your area. <b>Nearby</b> finds the closest leads to any place, with distances. <b>Map</b>,{' '}
+          <b>Today</b> shows your list, your week, and the leads closest to your area. <b>Profiles</b> is where we put businesses on Clinket: press <b>Start next profile</b> and follow the steps. Businesses already on Clinket carry the green Clinket mark everywhere. <b>Nearby</b> finds the closest leads to any place, with distances. <b>Map</b>,{' '}
           <b>Pipeline</b> and <b>Insights</b> give the bigger picture.
         </p>
       ),

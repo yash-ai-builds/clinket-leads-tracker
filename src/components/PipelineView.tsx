@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { CalendarClock } from 'lucide-react';
 import { TIER_COLOR, TIERS } from '../lib/scoring';
 import { STATUS_COLOR, useStore, type Status } from '../lib/store';
+import ProfileBadge from './ProfileBadge';
 import { fmt, pct } from '../lib/useLeads';
 import { niceDate } from '../lib/outcomes';
 
@@ -145,6 +146,7 @@ export default function PipelineView({ idx }: { idx: Int32Array }) {
                           <span className="tier-pill" style={{ background: TIER_COLOR[TIERS[scores.tier[i]]], minWidth: 30, height: 20, fontSize: 11 }}>
                             {scores.score[i]}
                           </span>
+                          <ProfileBadge id={d.id[i]} mode="icon" />
                           <span>{d.name[i]}</span>
                         </div>
                         <div className="m">

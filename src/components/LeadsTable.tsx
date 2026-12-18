@@ -6,8 +6,10 @@ import { exportLeadsCsv } from '../lib/export';
 import { TIER_COLOR, TIERS } from '../lib/scoring';
 import { STATUS_COLOR, STATUS_LABEL, STATUSES, statusOf, useStore, type Status } from '../lib/store';
 import { fmt } from '../lib/useLeads';
+import ProfileBadge from './ProfileBadge';
+import { stageOf } from '../lib/setup';
 
-type SortKey = 'score' | 'name' | 'cat' | 'city' | 'rating' | 'status' | 'owner';
+type SortKey = 'score' | 'name' | 'cat' | 'city' | 'rating' | 'status' | 'owner' | 'clinket';
 
 export default function LeadsTable({ idx }: { idx: Int32Array }) {
   const d = useStore((s) => s.dataset)!;
@@ -35,6 +37,7 @@ export default function LeadsTable({ idx }: { idx: Int32Array }) {
         case 'rating': return Number.isNaN(d.rating[i]) ? -1 : d.rating[i];
         case 'status': return STATUSES.findIndex((s) => s.id === statusOf(pipeline, d.id[i]));
         case 'owner': return pipeline[d.id[i]]?.o ?? '';
+        case 'clinket': return ['live', 'created', 'adding', 'skip', 'none'].indexOf(stageOf(pipeline[d.id[i]]));
       }
     };
     a.sort((x, y) => {
@@ -138,6 +141,7 @@ export default function LeadsTable({ idx }: { idx: Int32Array }) {
           {head(null, 'Also has')}
           {head('status', 'Status')}
           {head('owner', 'Owner')}
+          {head('clinket', 'Clinket profile')}
         </div>
         <div style={{ height: v.getTotalSize(), position: 'relative' }}>
           {v.getVirtualItems().map((vi) => {
@@ -198,6 +202,9 @@ export default function LeadsTable({ idx }: { idx: Int32Array }) {
                   </span>
                 </div>
                 <div className="muted">{p?.o || <span className="tiny">—</span>}</div>
+                <div>
+                  <ProfileBadge id={d.id[i]} quietNone />
+                </div>
               </div>
             );
           })}

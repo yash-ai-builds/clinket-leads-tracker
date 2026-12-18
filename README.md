@@ -28,8 +28,10 @@ A short welcome tour shows on first visit (reopen it with **How it works** in th
 | **Map** | All leads by area (darker = better). Toggle tiers, switch Light/Streets, names appear when zoomed in. Hand out the best leads in an area to a team member. |
 | **All leads** | Search, sort and export the full list. Select rows to add them to someone's list. |
 | **Pipeline** | Everyone's leads in 5 columns: To contact → Contacted → Interested → Signed up, plus Closed. Drag cards to move them. |
-| **Setup** | Track Clinket accounts created from the data we already have, without contacting the business. Queues: *Ready to set up* (unique email or mobile), *Check first* (landline or shared contact), *In progress*, *Live*, *Skipped*. Each lead shows its email, phone, name, dialling code and country ready to copy; mark it *Account created → Profile filled → Live on Clinket* and paste its Clinket ID. Export the details as CSV. |
+| **Profiles** | Put businesses on Clinket using the details we already have, without contacting them. **Start next profile** picks the best business nobody is working on and marks it as yours (teammates see it's taken), then the details panel walks you through it: copy the details, create the profile in Clinket, paste the Clinket ID, press **Done, it's on Clinket**. Every step has Undo. The tab shows the team's weekly goal, who is adding what right now, and lists for To add, Check first, Being added, Unfinished, On Clinket and Not adding. |
 | **Insights** | Charts for planning: where the best leads are (city × category), category and city breakdowns, data coverage. |
+
+**Clinket profile mark:** everywhere a business appears (lists, table, pipeline cards, map, details panel) it carries the same mark: green Clinket mark = on Clinket, amber hourglass = being added, blue pencil = unfinished, grey mark = not on Clinket yet. On the map, businesses on Clinket get a green ring. The sidebar has a *Clinket profile* filter.
 
 **Working a lead:** open it, then (1) Call, WhatsApp or Email with the intro message pre-filled, and (2) tap what happened: *No answer*, *Call back later*, *Interested*, *Signed up*, *Not interested* or *Wrong number*. Follow-up reminders are set automatically and come back on Today when they're due.
 

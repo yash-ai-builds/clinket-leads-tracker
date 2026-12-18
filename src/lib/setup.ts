@@ -1,30 +1,47 @@
-// Clinket setup: tracking which businesses have a Clinket account, created from data we already have.
-// Separate from outreach (status): a lead can be set up without anyone contacting the business.
+// Clinket profiles: which businesses we have put on Clinket, from data we already have.
+// Separate from outreach (status): a profile can be made without contacting the business.
 import { FLAG, loadDetails, type Dataset, type LeadDetail } from './data';
 import { download } from './export';
-import type { Pipeline, PipelineEntry } from './store';
+import { useStore, type Pipeline, type PipelineEntry } from './store';
 
-export const SETUP_STAGES = [
-  { id: 'created', label: 'Account created', short: 'Created', hint: 'A Clinket account exists for this business' },
-  { id: 'profile', label: 'Profile filled', short: 'Profile', hint: 'Services, prices, hours and photos added' },
-  { id: 'live', label: 'Live on Clinket', short: 'Live', hint: 'Page is published and bookable' },
-] as const;
-export type SetupStage = (typeof SETUP_STAGES)[number]['id'] | 'skip';
-export const SETUP_LABEL: Record<SetupStage, string> = { created: 'Account created', profile: 'Profile filled', live: 'Live on Clinket', skip: 'Skipped' };
-export const SETUP_COLOR: Record<SetupStage, string> = { created: '#7fb0e3', profile: '#3a7fc9', live: '#0aac23', skip: '#b5b5b5' };
-export const setupIndex = (k?: SetupStage) => (k ? SETUP_STAGES.findIndex((s) => s.id === k) : -1);
+// ---------------------------------------------------------------- stages
+// adding  = someone is making it right now (claimed, so nobody else does it too)
+// created = the account exists but the profile still needs work
+// live    = done: it's on Clinket
+// skip    = we're not adding this business (reason in kn)
+export type SetupStage = 'adding' | 'created' | 'live' | 'skip';
+export type Stage = SetupStage | 'none';
 
-/** Can we create a login for this business without asking them anything? */
-export const READY = 0; // unique email or unique mobile number
-export const CHECK = 1; // only a landline / shared number or shared email: check before using it
-export const MISSING = 2; // no email, no phone
-export const READINESS_LABEL = ['Ready', 'Check first', 'No contact info'] as const;
-
-export type SetupInfo = {
-  readiness: Uint8Array;
-  uniqueEmail: Uint8Array; // 1 = email not used by any other lead
-  uniqueMobile: Uint8Array; // 1 = mobile number not used by any other lead
+export const STAGE: Record<Stage, { label: string; short: string; color: string; soft: string; hint: string }> = {
+  none: { label: 'Not on Clinket', short: 'Not on Clinket', color: '#9aa1a9', soft: '#f3f4f5', hint: 'No Clinket profile yet' },
+  adding: { label: 'Being added', short: 'Being added', color: '#c27c00', soft: '#fff3d6', hint: 'Someone on the team is making this profile now' },
+  created: { label: 'Profile unfinished', short: 'Unfinished', color: '#3a7fc9', soft: '#e7f0fb', hint: 'The account exists, but the profile still needs work' },
+  live: { label: 'On Clinket', short: 'On Clinket', color: '#0a8f1f', soft: '#e6f8e9', hint: 'This business has a Clinket profile' },
+  skip: { label: 'Not adding', short: 'Not adding', color: '#8a8a8a', soft: '#f1f1f1', hint: 'We decided not to add this business' },
 };
+
+/** Older data used 'profile' for an unfinished profile. */
+export const normStage = (k: string | undefined | null): SetupStage | undefined =>
+  !k ? undefined : k === 'profile' ? 'created' : (k as SetupStage);
+export const stageOf = (e: PipelineEntry | undefined): Stage => normStage(e?.k) ?? 'none';
+/** A claim older than this is treated as abandoned: anyone can pick the lead up. */
+export const CLAIM_MS = 12 * 3600 * 1000;
+export const claimActive = (e: PipelineEntry | undefined) => stageOf(e) === 'adding' && Date.now() - (e?.ku ?? 0) < CLAIM_MS;
+
+export const SKIP_REASONS = ['Closed or moved', 'Not a fit for Clinket', 'Contact details are wrong', 'Duplicate of another business'];
+
+// ---------------------------------------------------------------- readiness
+/** Can we make a login for this business with what we have? */
+export const READY = 0; // unique email or unique mobile number
+export const CHECK = 1; // only a landline, or an email/number shared with other businesses
+export const MISSING = 2; // no email, no phone
+export const READINESS = [
+  { label: 'Ready', hint: 'Has an email or mobile number that no other business uses' },
+  { label: 'Check first', hint: 'Only a landline, or contact details shared with other businesses' },
+  { label: 'No contact info', hint: 'No email and no phone, so there is nothing to sign in with' },
+] as const;
+
+export type SetupInfo = { readiness: Uint8Array; uniqueEmail: Uint8Array; uniqueMobile: Uint8Array };
 
 const phoneKey = (p: string) => p.replace(/\D/g, '').slice(-10);
 export const isMobileNumber = (d: Dataset, i: number, phone = d.phone[i]) =>
@@ -58,7 +75,7 @@ export function setupInfo(d: Dataset): SetupInfo {
   return info;
 }
 
-// ---------------------------------------------------------------- account details from our data
+// ---------------------------------------------------------------- details to copy
 const HONORIFIC = /^(dr|mr|mrs|ms|miss|shri|smt|sri|prof|er|adv)\.?$/i;
 export function splitName(full: string | null | undefined) {
   const parts = (full ?? '').replace(/\(.*?\)/g, ' ').split(/[\s,]+/).filter(Boolean);
@@ -67,81 +84,131 @@ export function splitName(full: string | null | undefined) {
   return { first: parts[0], last: parts.slice(1).join(' ') };
 }
 
-export type ProviderForm = {
-  email: string;
-  phone: string; // national number, digits only
-  first: string;
-  last: string;
-  dial: string; // +1 / +91
-  country: 'ca' | 'in';
-  experience: 'Business';
-  business: string;
-};
+export type ProfileDetails = { business: string; email: string; phone: string; dial: string; country: 'ca' | 'in'; first: string; last: string };
 
-export function providerForm(d: Dataset, i: number, det?: LeadDetail | null): ProviderForm {
+export function profileDetails(d: Dataset, i: number, det?: LeadDetail | null): ProfileDetails {
   const info = setupInfo(d);
   const emails = det?.emails?.length ? det.emails : d.email[i] ? [d.email[i]] : [];
   const phones = det?.phones?.length ? det.phones : d.phone[i] ? [d.phone[i]] : [];
-  // Prefer a mobile number (the owner signs in with a text code).
+  // Prefer a mobile number: owners sign in with a text code.
   const phone = phones.find((p) => isMobileNumber(d, i, p)) ?? phones[0] ?? '';
   const { first, last } = splitName(det?.owner);
   return {
+    business: d.name[i],
     email: (info.uniqueEmail[i] ? d.email[i] : emails[0] ?? '').toLowerCase(),
     phone: phoneKey(phone),
-    first,
-    last,
     dial: d.meta.country === 'IN' ? '+91' : '+1',
     country: d.meta.country === 'IN' ? 'in' : 'ca',
-    experience: 'Business',
-    business: d.name[i],
+    first,
+    last,
   };
 }
 
-// ---------------------------------------------------------------- CSV export of account details
 const esc = (v: unknown) => {
   const s = v == null ? '' : String(v);
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
-
-export async function exportProviderCsv(d: Dataset, idx: number[], name: string, onProgress?: (p: number) => void) {
+export async function exportProfilesCsv(d: Dataset, idx: number[], name: string, onProgress?: (p: number) => void) {
   const det = await loadDetails(d, idx.map((i) => d.id[i]), onProgress);
-  const header = ['email', 'phone_number', 'first_name', 'last_name', 'dialling_code', 'country', 'experience', 'business_name', 'city', 'lead_id'];
+  const pipeline = useStore.getState().pipeline;
+  const header = ['business', 'email', 'phone', 'dialling_code', 'country', 'first_name', 'last_name', 'city', 'clinket_profile', 'clinket_id', 'lead_id'];
   const rows = [header.join(',')];
   for (const i of idx) {
-    const f = providerForm(d, i, det.get(d.id[i]));
-    rows.push([f.email, f.phone, f.first, f.last, f.dial, f.country, 'business', f.business, d.cities[d.city[i]] ?? '', d.id[i]].map(esc).join(','));
+    const f = profileDetails(d, i, det.get(d.id[i]));
+    const e = pipeline[d.id[i]];
+    rows.push([f.business, f.email, f.phone, f.dial, f.country, f.first, f.last, d.cities[d.city[i]] ?? '', STAGE[stageOf(e)].label, e?.c ?? '', d.id[i]].map(esc).join(','));
   }
   download(`${name}.csv`, rows.join('\r\n'));
 }
 
-// ---------------------------------------------------------------- counts
-export type SetupCounts = { ready: number; check: number; missing: number; created: number; profile: number; live: number; skip: number };
-export function countSetup(d: Dataset, idx: ArrayLike<number>, pipeline: Pipeline): SetupCounts {
+// ---------------------------------------------------------------- actions (with an Undo toast)
+export function setStage(id: string, k: SetupStage | '', opts: { c?: string; kn?: string; toast?: string; next?: boolean } = {}) {
+  const st = useStore.getState();
+  const prev = st.pipeline[id];
+  const before = { k: (normStage(prev?.k) ?? '') as SetupStage | '', c: prev?.c ?? '', kn: prev?.kn ?? '' };
+  st.updateLead(id, { k, ...(opts.c !== undefined ? { c: opts.c } : {}), kn: opts.kn ?? (k === 'skip' ? prev?.kn ?? '' : '') }, k === 'skip' && opts.kn ? opts.kn : undefined);
+  if (opts.toast) st.notify(opts.toast, () => useStore.getState().updateLead(id, before), opts.next);
+}
+
+/** Best-scoring lead (in the current filters) that is ready and nobody is working on. */
+export function nextProfile(skipIdx?: number | null): number | null {
+  const { dataset: d, filtered, pipeline } = useStore.getState();
+  if (!d || !filtered) return null;
   const { readiness } = setupInfo(d);
-  const c: SetupCounts = { ready: 0, check: 0, missing: 0, created: 0, profile: 0, live: 0, skip: 0 };
+  for (let k = 0; k < filtered.length; k++) {
+    const i = filtered[k];
+    if (i === skipIdx || readiness[i] !== READY) continue;
+    const e = pipeline[d.id[i]];
+    const s = stageOf(e);
+    if (s === 'none' || (s === 'adding' && !claimActive(e))) return i;
+  }
+  return null;
+}
+
+/** Claim the next profile for me and open it. */
+export function startNextProfile(skipIdx?: number | null) {
+  const st = useStore.getState();
+  const i = nextProfile(skipIdx);
+  if (i == null) {
+    st.notify('No more ready businesses in this list. Clear some filters or try the “Check first” list.');
+    return;
+  }
+  setStage(st.dataset!.id[i], 'adding');
+  st.set({ selected: i });
+}
+
+// ---------------------------------------------------------------- counts
+export type StageCounts = Record<Stage, number> & { ready: number; check: number; missing: number };
+export function countStages(d: Dataset, idx: ArrayLike<number>, pipeline: Pipeline): StageCounts {
+  const { readiness } = setupInfo(d);
+  const c: StageCounts = { none: 0, adding: 0, created: 0, live: 0, skip: 0, ready: 0, check: 0, missing: 0 };
   for (let k = 0; k < idx.length; k++) {
     const i = idx[k];
-    const st = pipeline[d.id[i]]?.k;
-    if (st) c[st]++;
-    else c[(['ready', 'check', 'missing'] as const)[readiness[i]]]++;
+    const s = stageOf(pipeline[d.id[i]]);
+    c[s]++;
+    if (s === 'none') c[(['ready', 'check', 'missing'] as const)[readiness[i]]]++;
   }
   return c;
 }
 
-/** Setup steps people took since `since` (ms), per person. Steps that were undone later don't count. */
-export function setupsBy(pipeline: Pipeline, since: number) {
-  const by = new Map<string, Record<SetupStage, number>>();
-  for (const e of Object.values(pipeline) as PipelineEntry[]) {
-    if (!e.k || (e.ku ?? 0) < since) continue;
-    const cur = setupIndex(e.k);
-    const done = new Map<SetupStage, string>(); // stage -> who did it (latest)
-    for (const h of e.h ?? []) if (h.k && h.k !== 'none' && h.t >= since) done.set(h.k, h.by ?? '?');
-    for (const [k, who] of done) {
-      if (e.k === 'skip' ? k !== 'skip' : k === 'skip' || setupIndex(k) > cur) continue;
-      const r = by.get(who) ?? { created: 0, profile: 0, live: 0, skip: 0 };
-      r[k]++;
-      by.set(who, r);
-    }
+/**
+ * Profiles made since `since` (ms), per person: a lead counts once, for whoever first
+ * moved it to "unfinished" or "on Clinket", if it still is. Undone steps don't count.
+ */
+export function profilesBy(pipeline: Pipeline, since: number) {
+  const by = new Map<string, { made: number; live: number }>();
+  let total = 0;
+  for (const e of Object.values(pipeline)) {
+    const s = stageOf(e);
+    if ((s !== 'created' && s !== 'live') || (e.ku ?? 0) < since) continue;
+    const first = (e.h ?? []).find((h) => h.k === 'created' || h.k === 'live' || h.k === 'profile');
+    if (!first || first.t < since) continue;
+    const who = first.by ?? '?';
+    const r = by.get(who) ?? { made: 0, live: 0 };
+    r.made++;
+    if (s === 'live') r.live++;
+    by.set(who, r);
+    total++;
   }
-  return by;
+  return { by, total };
+}
+
+/** Who is adding what right now. */
+export function activeClaims(d: Dataset, pipeline: Pipeline) {
+  const out: { i: number; who: string; t: number }[] = [];
+  for (const [id, e] of Object.entries(pipeline)) {
+    if (!claimActive(e)) continue;
+    const i = d.indexById.get(id);
+    if (i != null) out.push({ i, who: e.kb ?? '?', t: e.ku ?? 0 });
+  }
+  return out.sort((a, b) => b.t - a.t);
+}
+
+export function ago(t: number) {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} h ago`;
+  return new Date(t).toLocaleDateString();
 }

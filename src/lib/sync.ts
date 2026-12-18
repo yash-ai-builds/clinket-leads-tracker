@@ -31,7 +31,7 @@ const toEntry = (r: Row): PipelineEntry => ({
   ...(r.follow_up ? { f: r.follow_up } : {}),
   u: Date.parse(r.updated_at),
   h: r.history ?? [],
-  ...(r.setup_stage ? { k: r.setup_stage as SetupStage } : {}),
+  ...(r.setup_stage ? { k: r.setup_stage as SetupStage | 'profile' } : {}),
   ...(r.clinket_ref ? { c: r.clinket_ref } : {}),
   ...(r.setup_note ? { kn: r.setup_note } : {}),
   ...(r.setup_at ? { ku: Date.parse(r.setup_at) } : {}),
@@ -151,10 +151,11 @@ export async function startSync(dataset: string) {
 
   try {
     // shared settings: scoring weights + outreach message
-    const { data: settings } = await supabase.from('app_settings').select('key,value').in('key', [`scoring:${dataset}`, `template:${dataset}`]);
+    const { data: settings } = await supabase.from('app_settings').select('key,value').in('key', [`scoring:${dataset}`, `template:${dataset}`, `profilegoal:${dataset}`]);
     if (ds !== dataset) return;
     for (const s of settings ?? []) {
       LS.set(s.key, s.value);
+      if (s.key.startsWith('profilegoal:') && typeof s.value === 'number') useStore.setState({ profileGoal: s.value });
       if (s.key.startsWith('scoring:')) useStore.setState((st) => ({ scoring: { ...st.scoring!, ...(s.value as object), weights: { ...st.scoring!.weights, ...(s.value as { weights?: object }).weights } } }));
     }
 

@@ -7,7 +7,10 @@ import { Crop, Download, Flame, LocateFixed, UserPlus } from 'lucide-react';
 import { exportLeadsCsv } from '../lib/export';
 import { TIER_COLOR, TIER_LABEL, TIERS } from '../lib/scoring';
 import { STATUS_LABEL, useStore } from '../lib/store';
+import ProfileBadge from './ProfileBadge';
 import { fmt } from '../lib/useLeads';
+import { STAGE, stageOf } from '../lib/setup';
+import { StageIcon } from './ProfileBadge';
 import { MAP_STYLES, StyleToggle } from './NearbyMap'; // also registers the MapLibre worker
 
 // keep the camera when the style is switched or the view is re-opened
@@ -113,6 +116,19 @@ export default function MapView({ idx }: { idx: Int32Array }) {
           'circle-stroke-width': 2,
         },
       });
+      // Clinket profile: a coloured ring around businesses that are on Clinket (or being added)
+      map.addSource('prof', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      map.addLayer({
+        id: 'prof-ring',
+        type: 'circle',
+        source: 'prof',
+        paint: {
+          'circle-color': 'rgba(0,0,0,0)',
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 5, 10, 9, 14, 11, 17, 14],
+          'circle-stroke-color': ['match', ['get', 'k'], 'live', STAGE.live.color, 'created', STAGE.created.color, 'adding', STAGE.adding.color, STAGE.skip.color],
+          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 6, 2, 14, 3.5],
+        },
+      });
       map.addLayer({
         id: 'points-label',
         type: 'symbol',
@@ -148,7 +164,7 @@ export default function MapView({ idx }: { idx: Int32Array }) {
         popup
           .setLngLat((e.features![0].geometry as Point).coordinates as [number, number])
           .setHTML(
-            `<b>${escapeHtml(ds.name[i])}</b><br>${escapeHtml(ds.cats[ds.cat[i]].label)} · ${escapeHtml(ds.area[i] >= 0 ? ds.areas[ds.area[i]] : ds.cities[ds.city[i]] ?? '')}<br>Score <b>${sc.score[i]}</b> (${TIER_LABEL[TIERS[sc.tier[i]]]}) · ${STATUS_LABEL[st.pipeline[ds.id[i]]?.s ?? 'new']}`,
+            `<b>${escapeHtml(ds.name[i])}</b><br>${escapeHtml(ds.cats[ds.cat[i]].label)} · ${escapeHtml(ds.area[i] >= 0 ? ds.areas[ds.area[i]] : ds.cities[ds.city[i]] ?? '')}<br>Score <b>${sc.score[i]}</b> (${TIER_LABEL[TIERS[sc.tier[i]]]}) · ${STATUS_LABEL[st.pipeline[ds.id[i]]?.s ?? 'new']}<br><span style="color:${STAGE[stageOf(st.pipeline[ds.id[i]])].color};font-weight:700">${STAGE[stageOf(st.pipeline[ds.id[i]])].label}</span>`,
           )
           .addTo(map);
       });
@@ -182,6 +198,22 @@ export default function MapView({ idx }: { idx: Int32Array }) {
     }
     return { type: 'FeatureCollection', features } as FeatureCollection;
   }, [idx, d, scores]);
+
+  const prof = useMemo(() => {
+    const features: Feature[] = [];
+    for (let k = 0; k < idx.length; k++) {
+      const i = idx[k];
+      const e = pipeline[d.id[i]];
+      if (!e?.k || Number.isNaN(d.lat[i])) continue;
+      const s = stageOf(e);
+      if (s === 'skip') continue;
+      features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [d.lng[i], d.lat[i]] }, properties: { k: s } });
+    }
+    return { type: 'FeatureCollection', features } as FeatureCollection;
+  }, [idx, d, pipeline]);
+  useEffect(() => {
+    if (ready && mapRef.current) (mapRef.current.getSource('prof') as GeoJSONSource | undefined)?.setData(prof);
+  }, [prof, ready]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -285,6 +317,10 @@ export default function MapView({ idx }: { idx: Int32Array }) {
                 {TIER_LABEL[t]} {fmt(inView.tiers[i])}
               </span>
             ))}
+            <span title="Businesses with a Clinket profile have a green ring on the map">
+              <i className="ring" style={{ borderColor: STAGE.live.color }} />
+              <StageIcon k="live" size={11} /> On Clinket {fmt(prof.features.filter((f) => f.properties!.k === 'live').length)}
+            </span>
           </div>
           <div className="assign-box">
             <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -332,7 +368,9 @@ export default function MapView({ idx }: { idx: Int32Array }) {
                 {scores.score[i]}
               </span>
               <div style={{ minWidth: 0 }}>
-                <div className="t">{d.name[i]}</div>
+                <div className="t">
+                      <ProfileBadge id={d.id[i]} mode="icon" /> {d.name[i]}
+                    </div>
                 <div className="s">
                   {d.cats[d.cat[i]].label} · {d.area[i] >= 0 ? d.areas[d.area[i]] + ', ' : ''}
                   {d.cities[d.city[i]] ?? ''}

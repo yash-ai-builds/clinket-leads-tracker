@@ -4,6 +4,8 @@ import { FLAG } from '../lib/data';
 import { distKm, fmtKm, hasPreciseLocation, type Near } from '../lib/geo';
 import { TIER_COLOR, TIERS } from '../lib/scoring';
 import { STATUS_COLOR, STATUS_LABEL, useStore, type Status } from '../lib/store';
+import ProfileBadge, { StageIcon } from './ProfileBadge';
+import { profilesBy, startNextProfile } from '../lib/setup';
 import { fmt } from '../lib/useLeads';
 import NearbyMap from './NearbyMap';
 import PlacePicker from './PlacePicker';
@@ -106,7 +108,8 @@ export default function Home() {
 
   return (
     <div className="page">
-      <div className="kstrip">
+      <div className="kstrip k5">
+        <ProfilesTile />
         <div className="card ktile">
           <span className="k">My list</span>
           <b className="num">{myList.all.length}</b>
@@ -189,7 +192,9 @@ export default function Home() {
                     {scores.score[i]}
                   </span>
                   <div style={{ minWidth: 0 }}>
-                    <div className="t">{d.name[i]}</div>
+                    <div className="t">
+                      <ProfileBadge id={d.id[i]} mode="icon" /> {d.name[i]}
+                    </div>
                     <div className="s">
                       {d.cats[d.cat[i]].label} · {d.area[i] >= 0 ? d.areas[d.area[i]] + ', ' : ''}
                       {d.cities[d.city[i]] ?? ''}
@@ -248,7 +253,9 @@ export default function Home() {
                   <div className="qrow compact" key={i} onClick={() => set({ selected: i })}>
                     <span className="dist num">{fmtKm(nearBase.dist.get(i)!)}</span>
                     <div style={{ minWidth: 0 }}>
-                      <div className="t">{d.name[i]}</div>
+                      <div className="t">
+                      <ProfileBadge id={d.id[i]} mode="icon" /> {d.name[i]}
+                    </div>
                       <div className="s">{d.cats[d.cat[i]].label}</div>
                     </div>
                     <span className="tier-pill" style={{ background: TIER_COLOR[TIERS[scores.tier[i]]] }}>
@@ -323,5 +330,38 @@ function TeamPulse() {
       </span>
       <ArrowRight size={14} style={{ marginLeft: 'auto' }} />
     </button>
+  );
+}
+
+/** Clinket profiles this week: the team's goal, mine, and the button that starts the next one. */
+function ProfilesTile() {
+  const pipeline = useStore((s) => s.pipeline);
+  const goal = useStore((s) => s.profileGoal);
+  const me = useStore((s) => s.me);
+  const set = useStore((s) => s.set);
+  const week = useMemo(() => profilesBy(pipeline, weekStart()), [pipeline]);
+  const mine = week.by.get(me)?.made ?? 0;
+  const pctDone = Math.min(100, Math.round((week.total / Math.max(1, goal)) * 100));
+  return (
+    <div className="card ktile prof-tile">
+      <span className="k">
+        <StageIcon k="live" size={13} /> &nbsp;Clinket profiles this week
+      </span>
+      <b className="num">
+        {week.total}
+        <small> / {goal} team · {mine} you</small>
+      </b>
+      <div className="bigbar">
+        <div style={{ width: `${pctDone}%` }} />
+      </div>
+      <div className="prof-acts">
+        <button className="btn sm lime" onClick={() => startNextProfile()}>
+          Start next profile <ArrowRight size={13} />
+        </button>
+        <button className="link-btn" onClick={() => set({ view: 'setup' })}>
+          All profiles
+        </button>
+      </div>
+    </div>
   );
 }

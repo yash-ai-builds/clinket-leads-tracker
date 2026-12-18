@@ -4,6 +4,7 @@ import { exportLeadsCsv } from '../lib/export';
 import { distancesFrom, fmtKm, RADII, type Near } from '../lib/geo';
 import { TIER_COLOR, TIERS } from '../lib/scoring';
 import { STATUS_COLOR, STATUS_LABEL, useStore } from '../lib/store';
+import ProfileBadge from './ProfileBadge';
 import { fmt } from '../lib/useLeads';
 import NearbyMap, { StyleToggle } from './NearbyMap';
 import PlacePicker from './PlacePicker';
@@ -133,7 +134,9 @@ export default function Nearby({ idx }: { idx: Int32Array }) {
                   {scores.score[i]}
                 </span>
                 <div style={{ minWidth: 0 }}>
-                  <div className="t">{d.name[i]}</div>
+                  <div className="t">
+                      <ProfileBadge id={d.id[i]} mode="icon" /> {d.name[i]}
+                    </div>
                   <div className="s">
                     {d.cats[d.cat[i]].label} · {d.area[i] >= 0 ? d.areas[d.area[i]] : (d.cities[d.city[i]] ?? '')}
                     {e && e.s !== 'new' && (

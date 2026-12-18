@@ -1,7 +1,7 @@
 import { FLAG, type Dataset } from './data';
 import { distKm, NEAR_MAX_GEOP } from './geo';
 import type { ScoringConfig } from './scoring';
-import { setupInfo } from './setup';
+import { normStage, setupInfo } from './setup';
 import { emptyFilters, type Filters, type Pipeline, type Status } from './store';
 
 export function applyFilters(
@@ -54,7 +54,7 @@ export function applyFilters(
       if (distKm(nr.lat, nr.lng, la, lo) > nr.km) continue;
     }
     if (setupSet) {
-      const k = pipeline[d.id[i]]?.k;
+      const k = normStage(pipeline[d.id[i]]?.k);
       if (!setupSet.has(k ?? READY_KEY[readiness![i]])) continue;
     }
     if (statusSet || f.owner) {

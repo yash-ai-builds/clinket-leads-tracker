@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChartColumn, CircleQuestionMark, Cloud, CloudOff, House, List, LocateFixed, LogOut, Map as MapIcon, Settings, SquareKanban, UserPlus } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { ChartColumn, CircleQuestionMark, Cloud, CloudOff, House, List, LocateFixed, LogOut, Map as MapIcon, Settings, SquareKanban } from 'lucide-react';
 import logo from './assets/brand/clinket-logo.svg';
 import { CLOUD, supabase } from './lib/supabase';
 import { startSync } from './lib/sync';
@@ -17,14 +17,19 @@ import PipelineView from './components/PipelineView';
 import LeadDrawer from './components/LeadDrawer';
 import SettingsModal from './components/SettingsModal';
 import Guide from './components/Guide';
+import Toast from './components/Toast';
+import ClinketMark from './components/ClinketMark';
+import { claimActive } from './lib/setup';
 
-const VIEWS: { id: View; label: string; icon: typeof MapIcon; title: string }[] = [
+const MarkIcon = ({ size }: { size?: number }) => <ClinketMark size={size} color="currentColor" />;
+
+const VIEWS: { id: View; label: string; icon: ComponentType<{ size?: number }>; title: string }[] = [
   { id: 'home', label: 'Today', icon: House, title: 'What to do today' },
+  { id: 'setup', label: 'Profiles', icon: MarkIcon, title: 'Put businesses on Clinket, and see who has a profile' },
   { id: 'nearby', label: 'Nearby', icon: LocateFixed, title: 'Closest leads to a place, with distances' },
   { id: 'map', label: 'Map', icon: MapIcon, title: 'All leads on a map' },
   { id: 'leads', label: 'All leads', icon: List, title: 'Search and export the full list' },
   { id: 'pipeline', label: 'Pipeline', icon: SquareKanban, title: 'Track who you contacted' },
-  { id: 'setup', label: 'Setup', icon: UserPlus, title: 'Create Clinket accounts from the data we have, and track them to live' },
   { id: 'insights', label: 'Insights', icon: ChartColumn, title: 'Charts for planning' },
 ];
 
@@ -60,6 +65,8 @@ export default function App() {
 
   useScoresSync();
   const filtered = useFiltered();
+  useEffect(() => set({ filtered }), [filtered, set]);
+  const myClaims = useMemo(() => Object.values(pipeline).filter((e) => claimActive(e) && e.kb === me).length, [pipeline, me]);
 
   const today = new Date().toISOString().slice(0, 10);
   const myDue = useMemo(
@@ -90,6 +97,7 @@ export default function App() {
             <button key={v.id} className={v.id === view ? 'on' : ''} onClick={() => set({ view: v.id })} title={v.title}>
               <v.icon size={16} /> {v.label}
               {v.id === 'pipeline' && myDue > 0 && <span className="badge">{myDue}</span>}
+              {v.id === 'setup' && myClaims > 0 && <span className="badge amber" title="Profiles you started and haven't finished">{myClaims}</span>}
             </button>
           ))}
         </nav>
@@ -154,6 +162,7 @@ export default function App() {
       {ready && <LeadDrawer />}
       {settingsOpen && dataset && <SettingsModal />}
       {guideOpen && <Guide />}
+      <Toast />
     </div>
   );
 }

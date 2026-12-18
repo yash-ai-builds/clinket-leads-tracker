@@ -34,9 +34,9 @@ export type PipelineEntry = {
   n?: string; // notes
   f?: string; // follow-up date yyyy-mm-dd
   u: number; // updated at (ms)
-  h?: { t: number; s?: Status; o?: string; k?: SetupStage | 'none'; by?: string; note?: string }[];
+  h?: { t: number; s?: Status; o?: string; k?: SetupStage | 'none' | 'profile'; by?: string; note?: string }[];
   // Clinket setup (account created), independent of outreach
-  k?: SetupStage;
+  k?: SetupStage | 'profile'; // Clinket profile stage ('profile' = older name for 'created')
   c?: string; // Clinket ID of their account
   kn?: string; // setup note (e.g. why skipped)
   ku?: number; // when the setup stage last changed (ms)
@@ -143,6 +143,9 @@ type State = {
   mapStyle: 'light' | 'streets';
   sync: SyncState;
   member: Member | null; // signed-in team member (cloud mode)
+  filtered: Int32Array | null; // leads matching the filters, best first (set by App)
+  toast: { id: number; msg: string; undo?: () => void; next?: boolean } | null;
+  profileGoal: number; // team goal: Clinket profiles per week (shared)
 
   set: (p: Partial<State>) => void;
   setFilters: (p: Partial<Filters>) => void;
@@ -155,6 +158,8 @@ type State = {
   setMe: (me: string) => void;
   setBase: (b: Near | null) => void;
   replacePipeline: (p: Pipeline) => void;
+  notify: (msg: string, undo?: () => void, next?: boolean) => void;
+  setProfileGoal: (n: number) => void;
 };
 
 export const useStore = create<State>((set, get) => ({
@@ -175,6 +180,9 @@ export const useStore = create<State>((set, get) => ({
   mapStyle: LS.get('mapStyle', 'light'),
   sync: { state: 'off', pending: 0 },
   member: null,
+  filtered: null,
+  toast: null,
+  profileGoal: 50,
   selected: null,
   pipeline: {},
   team: LS.get('team', ['Me']),
@@ -268,6 +276,12 @@ export const useStore = create<State>((set, get) => ({
     LS.set('base:' + get().datasetId, b);
     set({ base: b });
   },
+  notify: (msg, undo, next) => set({ toast: { id: Date.now(), msg, undo, next } }),
+  setProfileGoal: (n) => {
+    LS.set('profilegoal:' + get().datasetId, n);
+    settingsHook?.('profilegoal:' + get().datasetId, n);
+    set({ profileGoal: n });
+  },
   replacePipeline: (p) => {
     LS.set(pipeKey(get().datasetId), p);
     set({ pipeline: p });
@@ -282,6 +296,7 @@ export function loadDatasetState(id: string, country: 'CA' | 'IN') {
     scoring: saved ? { ...def, ...saved, weights: { ...def.weights, ...saved.weights } } : def,
     pipeline: LS.get<Pipeline>(pipeKey(id), {}),
     base: LS.get<Near | null>('base:' + id, null),
+    profileGoal: LS.get<number>('profilegoal:' + id, 50),
   };
 }
 
