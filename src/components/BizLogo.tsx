@@ -18,7 +18,7 @@ export default function BizLogo({ i, size = 36 }: { i: number; size?: number }) 
   const style = { width: size, height: size, fontSize: Math.round(size * 0.36) };
   if (url && broken !== url)
     return (
-      <span className="blogo img" style={style}>
+      <span className={`blogo img ${d.logoDark.has(i) ? 'dark' : ''}`} style={style}>
         <img src={url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(url)} />
       </span>
     );

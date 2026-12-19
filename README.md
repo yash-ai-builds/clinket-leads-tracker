@@ -87,7 +87,7 @@ The scraped data has almost no logos (a few hundred, all India), so logos come f
 
 1. `npm run export:scrape -- ontario --city Hamilton --category plumbing --no-website` writes the businesses to look up to `enrich/to-scrape/` (lead_id, business, category, city, phone, website). Leave out `--city`/`--category` for everything. Without `--no-website` it only lists businesses that have a website; with it, also those without one (the run looks for their site first).
 2. The scraping run returns `enrich/<dataset>-logos.csv` with columns `lead_id,website,logo_url` (more columns are ignored). Any file in `enrich/` whose name starts with the dataset id is read.
-3. `npm run build:data && npm run upload:data`. A logo from the file replaces ours; a website only fills a gap. Logo URLs go in `<dataset>-logos.json` in the private bucket.
+3. `npm run build:data && npm run upload:data`. A logo from the file replaces ours; a website only fills a gap, and a listed site noted as down or belonging to another business is dropped. Logos with `confidence` low are skipped; white ones (`logo_bg` dark) get a dark background. Files with "photos" in the name are ignored for now. Logo URLs go in `<dataset>-logos.json` in the private bucket.
 
 `enrich/` is git-ignored like the rest of the lead data. Logos are shown straight from the business's own site (the page's CSP allows images from any https address), with initials when there is none.
 

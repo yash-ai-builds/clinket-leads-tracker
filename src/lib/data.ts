@@ -61,6 +61,8 @@ export type Dataset = {
   srcMask: Uint16Array;
   /** logo image URL by row (only businesses that have one) */
   logo: Map<number, string>;
+  /** rows whose logo is white and needs a dark background */
+  logoDark: Set<number>;
   indexById: Map<string, number>;
 };
 
@@ -166,6 +168,7 @@ export async function loadDataset(id: string, onProgress?: (p: number) => void):
     completeness: new Int8Array(n),
     srcMask: new Uint16Array(n),
     logo: new Map(),
+    logoDark: new Set(),
     indexById: new Map(),
   };
   for (let i = 0; i < n; i++) {
@@ -195,7 +198,12 @@ export async function loadDataset(id: string, onProgress?: (p: number) => void):
   const logos = await logosP;
   for (const [lid, url] of Object.entries(logos)) {
     const i = d.indexById.get(lid);
-    if (i != null && /^https:\/\//.test(url)) (d.logo.set(i, url), (d.flags[i] |= FLAG.logo));
+    if (i != null && /^https:\/\//.test(url)) {
+      const dark = url.endsWith('#dark');
+      d.logo.set(i, dark ? url.slice(0, -5) : url);
+      if (dark) d.logoDark.add(i);
+      d.flags[i] |= FLAG.logo;
+    }
   }
   return d;
 }

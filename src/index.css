@@ -683,3 +683,4 @@ button.sync { background: var(--surface); cursor: pointer; font-family: inherit;
 .topbar .nav { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 @media (max-width: 1600px) { .brand-tag, .divider-v { display: none; } }
 @media (max-width: 1420px) { .topbar { gap: 8px; padding: 0 12px; } .nav { margin-left: 0; } .nav button { padding: 8px 10px; } .nav button svg { display: none; } }
+.blogo.img.dark { background: var(--accent); }

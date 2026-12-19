@@ -86,7 +86,10 @@ const cleanUrl = (url) => {
 };
 
 // Optional enrichment (e.g. logos found by a scraping run): enrich/<dataset>*.csv, columns
-// lead_id, website, logo_url. A logo here replaces ours; a website only fills a gap. Git-ignored.
+// lead_id, website, logo_url, and optionally confidence, logo_bg, notes. A logo here replaces ours
+// (unless confidence is low); a website only fills a gap, and one found dead is dropped. White logos
+// are marked with #dark so the app puts them on a dark background. Photo files are not read here.
+// Git-ignored.
 function parseCsv(text) {
   const rows = [];
   let row = [], cell = '', q = false;
@@ -111,8 +114,8 @@ function applyEnrichment(id, records) {
   const dir = path.join(APP, 'enrich');
   if (!fs.existsSync(dir)) return;
   const byId = new Map(records.map((r) => [r.id, r]));
-  for (const f of fs.readdirSync(dir).filter((f) => f.startsWith(id) && f.endsWith('.csv')).sort()) {
-    let logos = 0, sites = 0, unknown = 0;
+  for (const f of fs.readdirSync(dir).filter((f) => f.startsWith(id) && f.endsWith('.csv') && !f.includes('photos')).sort()) {
+    let logos = 0, sites = 0, dead = 0, unknown = 0;
     for (const row of parseCsv(fs.readFileSync(path.join(dir, f), 'utf8'))) {
       const r = byId.get(row.lead_id);
       if (!r) {
@@ -120,11 +123,13 @@ function applyEnrichment(id, records) {
         continue;
       }
       const logo = cleanUrl(row.logo_url);
-      if (logo) (r.logo = logo), logos++;
+      const dark = row.logo_bg ? row.logo_bg === 'dark' : /dark background/i.test(row.notes || '');
+      if (logo && row.confidence !== 'low') (r.logo = logo.split('#')[0] + (dark ? '#dark' : '')), logos++;
+      if (!row.website && r.website && /^site down|belongs to a different business/i.test(row.notes || '')) (r.website = null), dead++;
       const site = cleanUrl(row.website);
       if (site && !r.website) (r.website = site), sites++;
     }
-    log(`  enrich/${f}: ${logos} logos, ${sites} new websites${unknown ? `, ${unknown} unknown lead_ids (skipped)` : ''}`);
+    log(`  enrich/${f}: ${logos} logos, ${sites} new websites, ${dead} dead websites removed${unknown ? `, ${unknown} unknown lead_ids (skipped)` : ''}`);
   }
 }
 
