@@ -684,3 +684,11 @@ button.sync { background: var(--surface); cursor: pointer; font-family: inherit;
 @media (max-width: 1600px) { .brand-tag, .divider-v { display: none; } }
 @media (max-width: 1420px) { .topbar { gap: 8px; padding: 0 12px; } .nav { margin-left: 0; } .nav button { padding: 8px 10px; } .nav button svg { display: none; } }
 .blogo.img.dark { background: var(--accent); }
+/* work photos in the drawer */
+.wp-g { margin-top: 12px; }
+.wp-g > b { font-size: 13px; }
+.wp-g > b span { color: var(--text-3); font-weight: 400; }
+.wp { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+.wp a { display: block; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; background: var(--bg); border: 1px solid var(--line); }
+.wp img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wp a:hover { border-color: var(--accent); }

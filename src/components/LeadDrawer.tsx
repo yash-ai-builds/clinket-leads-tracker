@@ -8,6 +8,7 @@ import { STAGE } from '../lib/setup';
 import { getTemplate, STATUS_COLOR, STATUS_LABEL, useStore } from '../lib/store';
 import ProfileCard from './ProfileCard';
 import BizLogo from './BizLogo';
+import WorkPhotos from './WorkPhotos';
 
 export default function LeadDrawer() {
   const i = useStore((s) => s.selected);
@@ -157,6 +158,7 @@ export default function LeadDrawer() {
 
         <div className="drawer-b">
           <ProfileCard i={i} det={det} />
+          {det?.photos && <WorkPhotos key={id} photos={det.photos} />}
           <section className="sec">
             <h4>1 · Reach out</h4>
             <div className="big-actions">

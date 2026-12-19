@@ -62,6 +62,7 @@ export type Filters = {
     noWebsite?: boolean;
     logo?: boolean;
     noLogo?: boolean;
+    photos?: boolean;
     mobile?: boolean;
     social?: boolean;
     rated?: boolean; // rating >= 4.5

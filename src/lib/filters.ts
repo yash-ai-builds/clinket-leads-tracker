@@ -43,6 +43,7 @@ export function applyFilters(
     if (h.noWebsite && d.website[i]) continue;
     if (h.logo && !(fl & FLAG.logo)) continue;
     if (h.noLogo && fl & FLAG.logo) continue;
+    if (h.photos && !(fl & FLAG.photos)) continue;
     if (h.mobile && !(fl & FLAG.mobile)) continue;
     if (h.social && !(fl & (FLAG.facebook | FLAG.instagram))) continue;
     if (h.rated && !(d.rating[i] >= 4.5)) continue;

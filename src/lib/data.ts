@@ -13,6 +13,7 @@ export const FLAG = {
   multiSource: 256,
   merged: 512,
   logo: 1024,
+  photos: 2048,
 } as const;
 
 export const GEO_PRECISION = ['Exact (Google listing)', 'Postal code', 'Locality / postal district', 'City centre (approximate)', 'Not mapped'];
@@ -84,6 +85,8 @@ export type LeadDetail = {
   merged: number;
   scrapedAt: string | null;
   notes: string | null;
+  /** photos of their work: url, service, caption */
+  photos?: { u: string; s: string; c?: string }[];
 };
 
 /** Fetch a data file from the private Supabase bucket (cloud) or from /data/ (local). */

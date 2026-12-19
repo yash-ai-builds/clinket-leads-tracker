@@ -393,6 +393,7 @@ export default function Setup({ idx }: { idx: Int32Array }) {
                         Logo
                       </a>
                     ) : null}
+                    {d.flags[i] & FLAG.photos ? <span className="tiny" style={{ whiteSpace: 'nowrap' }}>Work photos</span> : null}
                   </div>
                 </div>
                 <span className="cts">

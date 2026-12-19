@@ -88,7 +88,9 @@ const cleanUrl = (url) => {
 // Optional enrichment (e.g. logos found by a scraping run): enrich/<dataset>*.csv, columns
 // lead_id, website, logo_url, and optionally confidence, logo_bg, notes. A logo here replaces ours
 // (unless confidence is low); a website only fills a gap, and one found dead is dropped. White logos
-// are marked with #dark so the app puts them on a dark background. Photo files are not read here.
+// are marked with #dark so the app puts them on a dark background.
+// Work photos: enrich/<dataset>*photos*.csv, columns lead_id, photo_url, service, caption, confidence.
+// Low-confidence (possibly stock) photos are skipped.
 // Git-ignored.
 function parseCsv(text) {
   const rows = [];
@@ -125,13 +127,29 @@ function applyEnrichment(id, records) {
       const logo = cleanUrl(row.logo_url);
       const dark = row.logo_bg ? row.logo_bg === 'dark' : /dark background/i.test(row.notes || '');
       if (logo && row.confidence !== 'low') (r.logo = logo.split('#')[0] + (dark ? '#dark' : '')), logos++;
-      if (!row.website && r.website && /^site down|belongs to a different business/i.test(row.notes || '')) (r.website = null), dead++;
+      if (!row.website && r.website && /^site (down(?! \((no response|server error))|not live)|belongs to a different business/i.test(row.notes || '')) (r.website = null), dead++;
       const site = cleanUrl(row.website);
       if (site && !r.website) (r.website = site), sites++;
     }
     log(`  enrich/${f}: ${logos} logos, ${sites} new websites, ${dead} dead websites removed${unknown ? `, ${unknown} unknown lead_ids (skipped)` : ''}`);
   }
+  for (const f of fs.readdirSync(dir).filter((f) => f.startsWith(id) && f.endsWith('.csv') && f.includes('photos')).sort()) {
+    let added = 0, low = 0, unknown = 0;
+    for (const row of parseCsv(fs.readFileSync(path.join(dir, f), 'utf8'))) {
+      const r = byId.get(row.lead_id);
+      if (!r) unknown++;
+      else if (row.confidence === 'low') low++;
+      else if (/^https:\/\//.test(row.photo_url)) {
+        r.photos ||= [];
+        if (r.photos.length >= MAX_PHOTOS || r.photos.some((p) => p.u === row.photo_url)) continue;
+        r.photos.push({ u: row.photo_url, s: row.service || 'General', ...(row.caption ? { c: row.caption.slice(0, 160) } : {}) });
+        added++;
+      }
+    }
+    log(`  enrich/${f}: ${added} photos, ${low} possible stock photos skipped${unknown ? `, ${unknown} unknown lead_ids (skipped)` : ''}`);
+  }
 }
+const MAX_PHOTOS = 12;
 
 // Directory / social hosts are shared by many businesses: never a dedupe key.
 const SHARED_HOSTS =
@@ -656,7 +674,7 @@ function buildDataset({ id, label, country, currency, inputs, geo }) {
   const dSub = dict(records.map((r) => r.sub));
 
   // flags
-  const F = { mobile: 1, facebook: 2, instagram: 4, hours: 8, dup: 16, sharedPhone: 32, owner: 64, desc: 128, multiSource: 256, merged: 512, logo: 1024 };
+  const F = { mobile: 1, facebook: 2, instagram: 4, hours: 8, dup: 16, sharedPhone: 32, owner: 64, desc: 128, multiSource: 256, merged: 512, logo: 1024, photos: 2048 };
   const rows = records.map((r) => {
     let flags = 0;
     if (r.mobile) flags |= F.mobile;
@@ -670,6 +688,7 @@ function buildDataset({ id, label, country, currency, inputs, geo }) {
     if (r.sources.length > 1) flags |= F.multiSource;
     if ((r.mergedCount || 1) > 1) flags |= F.merged;
     if (r.logo) flags |= F.logo;
+    if (r.photos) flags |= F.photos;
     return [
       r.id,
       r.name,
@@ -744,6 +763,7 @@ function buildDataset({ id, label, country, currency, inputs, geo }) {
       merged: r.mergedCount || 1,
       scrapedAt: r.scrapedAt,
       notes: r.dqNotes ? r.dqNotes.slice(0, 300) : null,
+      ...(r.photos ? { photos: r.photos } : {}),
     };
   }
   shards.forEach((s, i) => fs.writeFileSync(path.join(OUT, `${id}-d${i}.json`), JSON.stringify(s)));

@@ -15,6 +15,7 @@ const HAS_LABEL: Record<Has, string> = {
   noWebsite: 'No website',
   logo: 'Has logo',
   noLogo: 'No logo',
+  photos: 'Has work photos',
   social: 'Has social media',
   rated: 'Rated 4.5★ or more',
   flagged: 'Possible duplicates',
@@ -108,6 +109,7 @@ export default function FilterTags() {
               {has('noWebsite')}
               {has('logo')}
               {has('noLogo')}
+              {has('photos')}
               {has('social')}
             </span>
             <span>
