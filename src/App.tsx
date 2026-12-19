@@ -24,8 +24,8 @@ import { claimActive } from './lib/setup';
 const MarkIcon = ({ size }: { size?: number }) => <ClinketMark size={size} color="currentColor" />;
 
 const VIEWS: { id: View; label: string; icon: ComponentType<{ size?: number }>; title: string }[] = [
-  { id: 'home', label: 'Today', icon: House, title: 'What to do today' },
   { id: 'setup', label: 'Profiles', icon: MarkIcon, title: 'Put businesses on Clinket, and see who has a profile' },
+  { id: 'home', label: 'Today', icon: House, title: 'What to do today' },
   { id: 'nearby', label: 'Nearby', icon: LocateFixed, title: 'Closest leads to a place, with distances' },
   { id: 'map', label: 'Map', icon: MapIcon, title: 'All leads on a map' },
   { id: 'leads', label: 'All leads', icon: List, title: 'Search and export the full list' },
@@ -221,6 +221,7 @@ function signOut() {
   const n = unsentCount();
   if (n && !confirm(`${n} change${n > 1 ? 's haven’t' : ' hasn’t'} reached the cloud yet. ${n > 1 ? 'They stay' : 'It stays'} in this browser and ${n > 1 ? 'are' : 'is'} sent the next time you sign in here.\n\nSign out anyway?`)) return;
   if (!n) for (const k of Object.keys(localStorage)) if (k.startsWith('lcc:cpipeline:')) localStorage.removeItem(k);
+  useStore.getState().set({ view: 'setup' }); // whoever signs in next starts on Profiles
   void supabase!.auth.signOut();
 }
 

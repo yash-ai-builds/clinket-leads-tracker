@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
-import { ArrowRight, House, MessageCircle, Phone, Mail, Sparkles } from 'lucide-react';
+import { ArrowRight, MessageCircle, Phone, Mail, Sparkles } from 'lucide-react';
 import { TIER_COLOR, TIER_HINT, TIER_LABEL, TIERS } from '../lib/scoring';
 import { useStore } from '../lib/store';
+import ClinketMark from './ClinketMark';
 
 type Slide = { art: ReactNode; title: string; body: ReactNode };
 
@@ -10,7 +11,7 @@ export default function Guide() {
   const manifest = useStore((s) => s.manifest);
   const total = manifest.reduce((a, m) => a + m.records, 0);
   const [i, setI] = useState(0);
-  const close = () => set({ guideOpen: false, view: 'home' });
+  const close = () => set({ guideOpen: false, view: 'setup' });
 
   const slides: Slide[] = [
     {
@@ -65,11 +66,11 @@ export default function Guide() {
       ),
     },
     {
-      art: <House size={56} strokeWidth={1.5} />,
-      title: 'Start each day on “Today”',
+      art: <ClinketMark size={64} color="#97ef29" />,
+      title: 'Start on “Profiles”',
       body: (
         <p>
-          <b>Today</b> shows your list, your week, and the leads closest to your area. <b>Profiles</b> is where we put businesses on Clinket: press <b>Start next profile</b> and follow the steps. Businesses already on Clinket carry the green Clinket mark everywhere. <b>Nearby</b> finds the closest leads to any place, with distances. <b>Map</b>,{' '}
+          <b>Profiles</b> is where we put businesses on Clinket: pick a city and a category, press <b>Take these 25</b> and work through your list. Businesses already on Clinket carry the green Clinket mark everywhere. <b>Today</b> shows your outreach list, your week, and the leads closest to your area. <b>Nearby</b> finds the closest leads to any place, with distances. <b>Map</b>,{' '}
           <b>Pipeline</b> and <b>Insights</b> give the bigger picture.
         </p>
       ),

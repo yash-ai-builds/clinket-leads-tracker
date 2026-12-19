@@ -250,7 +250,7 @@ function Chip({ on, onClick, label }: { on: boolean; onClick: () => void; label:
 const SETUP_CHIPS: { id: Filters['setups'][number]; label: string; hint: string; icon?: Stage }[] = [
   { id: 'live', label: 'On Clinket', hint: 'Has a Clinket profile', icon: 'live' },
   { id: 'ready', label: 'Ready to add', hint: 'Not on Clinket yet, with an email or mobile no other business uses', icon: 'none' },
-  { id: 'check', label: 'Check first', hint: 'Not on Clinket yet: landline or shared contact details only' },
+  { id: 'check', label: 'Landline or shared', hint: 'Not on Clinket yet: landline or shared contact details only' },
   { id: 'adding', label: 'Being added', hint: 'Someone is making the profile now', icon: 'adding' },
   { id: 'created', label: 'Unfinished', hint: 'Account made, profile needs work', icon: 'created' },
   { id: 'skip', label: 'Not adding', hint: 'Closed, not a fit or wrong details', icon: 'skip' },

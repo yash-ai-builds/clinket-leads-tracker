@@ -1,10 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
-import { ChevronDown, X } from 'lucide-react';
+import { Check, ChevronDown, Plus, X } from 'lucide-react';
 import { fmt } from '../lib/useLeads';
 
 type Opt = { value: number; label: string; count: number };
 
-/** A compact "type to pick one" box. `selected` may hold several (set elsewhere): then it says how many. */
+/** A compact "type to pick" box. Clicking a name switches to it; its + adds it to what's already picked. */
 export default function PickOne({ label, options, selected, onChange, placeholder }: { label: string; options: Opt[]; selected: number[]; onChange: (v: number[]) => void; placeholder: string }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -19,8 +19,9 @@ export default function PickOne({ label, options, selected, onChange, placeholde
   }, [options, q]);
   const byValue = useMemo(() => new Map(options.map((o) => [o.value, o])), [options]);
   const current = selected.length === 1 ? byValue.get(selected[0])?.label : selected.length > 1 ? `${selected.length} picked` : '';
-  const pick = (v: number) => {
-    onChange([v]);
+  const pick = (v: number, add = false) => {
+    onChange(add ? (selected.includes(v) ? selected.filter((x) => x !== v) : [...selected, v]) : [v]);
+    if (add) return; // keep the list open to add more
     setQ('');
     setOpen(false);
     input.current?.blur();
@@ -57,6 +58,11 @@ export default function PickOne({ label, options, selected, onChange, placeholde
               <li key={o.value} className={k === hi ? 'hi' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(o.value)} onMouseEnter={() => setHi(k)}>
                 <span>{o.label}</span>
                 <span className="c num">{fmt(o.count)}</span>
+                {selected.length > 0 && (
+                  <button className="plus" title={selected.includes(o.value) ? 'Remove' : 'Add this one too'} onClick={(e) => (e.stopPropagation(), pick(o.value, true))}>
+                    {selected.includes(o.value) ? <Check size={13} /> : <Plus size={13} />}
+                  </button>
+                )}
               </li>
             ))}
             {!shown.length && <li className="tiny">No match</li>}

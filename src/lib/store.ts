@@ -43,8 +43,8 @@ export type PipelineEntry = {
   kb?: string; // who changed it
 };
 export type Pipeline = Record<string, PipelineEntry>;
-/** A change to a lead. k: '' clears the setup stage. */
-export type LeadPatch = Partial<Omit<PipelineEntry, 'u' | 'h' | 'k' | 'ku' | 'kb'>> & { k?: SetupStage | '' };
+/** A change to a lead. k: '' clears the setup stage. kb: whose it is, when not mine (undoing a move gives it back). */
+export type LeadPatch = Partial<Omit<PipelineEntry, 'u' | 'h' | 'k' | 'ku'>> & { k?: SetupStage | '' };
 
 // ---------------------------------------------------------------- filters
 export type Filters = {
@@ -165,8 +165,11 @@ type State = {
 };
 
 /** Taking a business someone else holds, or one whose hold ran out, counts as a new claim. */
-const reclaim = (prev: Partial<PipelineEntry>, k: LeadPatch['k'], me: string) =>
-  k === 'adding' && prev.k === 'adding' && (prev.kb !== me || Date.now() - (prev.ku ?? 0) > 3600e3);
+const reclaim = (prev: Partial<PipelineEntry>, k: LeadPatch['k'], who: string) =>
+  k === 'adding' && prev.k === 'adding' && (prev.kb !== who || Date.now() - (prev.ku ?? 0) > 3600e3);
+
+/** Every new visit opens on Profiles; a refresh stays where you were. */
+const lastView = () => (sessionStorage.getItem('lcc:view') as View | null) ?? 'setup';
 
 export const useStore = create<State>((set, get) => ({
   manifest: [],
@@ -177,7 +180,7 @@ export const useStore = create<State>((set, get) => ({
   scoring: null,
   scores: null,
   filters: emptyFilters(),
-  view: LS.get<View>('view2', 'home'),
+  view: lastView(),
   weeklyGoal: LS.get('weeklyGoal', 25),
   sidebarW: LS.get('sidebarW', 280),
   sidebarOpen: LS.get('sidebarOpen', true),
@@ -198,7 +201,7 @@ export const useStore = create<State>((set, get) => ({
   activeList: null,
 
   set: (p) => {
-    if (p.view) LS.set('view2', p.view);
+    if (p.view) sessionStorage.setItem('lcc:view', p.view);
     if (p.weeklyGoal != null) LS.set('weeklyGoal', p.weeklyGoal);
     if (p.sidebarW != null) LS.set('sidebarW', p.sidebarW);
     if (p.sidebarOpen != null) LS.set('sidebarOpen', p.sidebarOpen);
@@ -220,12 +223,12 @@ export const useStore = create<State>((set, get) => ({
     const ev: NonNullable<PipelineEntry['h']>[number] = { t: Date.now(), by: me };
     if (patch.s && patch.s !== prev.s) ev.s = patch.s;
     if (patch.o !== undefined && patch.o !== prev.o) ev.o = patch.o || '(unassigned)';
-    const setupChanged = patch.k !== undefined && ((patch.k || undefined) !== prev.k || reclaim(prev, patch.k, me));
+    const setupChanged = patch.k !== undefined && ((patch.k || undefined) !== prev.k || reclaim(prev, patch.k, patch.kb ?? me));
     if (setupChanged) ev.k = patch.k || 'none';
     if (note) ev.note = note;
     if (ev.s || ev.o || ev.k || ev.note) h.push(ev);
     const t = Date.now();
-    const merged = { ...prev, ...patch, u: t, h: h.slice(-50), ...(setupChanged ? { ku: t, kb: me } : {}) };
+    const merged = { ...prev, ...patch, u: t, h: h.slice(-50), ...(setupChanged ? { ku: t, kb: patch.kb ?? me } : {}) };
     if (!merged.k) delete merged.k;
     const next = { ...pipeline, [id]: merged as PipelineEntry };
     LS.set(pipeKey(datasetId), next);
@@ -238,7 +241,7 @@ export const useStore = create<State>((set, get) => ({
     const t = Date.now();
     for (const id of ids) {
       const prev = next[id] ?? { s: 'new' as Status, u: 0 };
-      const setupChanged = patch.k !== undefined && ((patch.k || undefined) !== prev.k || reclaim(prev, patch.k, me));
+      const setupChanged = patch.k !== undefined && ((patch.k || undefined) !== prev.k || reclaim(prev, patch.k, patch.kb ?? me));
       const ev = {
         t,
         by: me,
@@ -246,7 +249,7 @@ export const useStore = create<State>((set, get) => ({
         ...(patch.o !== undefined ? { o: patch.o || '(unassigned)' } : {}),
         ...(setupChanged ? { k: patch.k || ('none' as const) } : {}),
       };
-      const merged = { ...prev, ...patch, u: t, h: [...(prev.h ?? []), ev].slice(-50), ...(setupChanged ? { ku: t, kb: me } : {}) };
+      const merged = { ...prev, ...patch, u: t, h: [...(prev.h ?? []), ev].slice(-50), ...(setupChanged ? { ku: t, kb: patch.kb ?? me } : {}) };
       if (!merged.k) delete merged.k;
       next[id] = merged as PipelineEntry;
     }

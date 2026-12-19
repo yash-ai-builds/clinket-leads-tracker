@@ -103,8 +103,8 @@ export default function ProfileCard({ i, det }: { i: number; det: LeadDetail | n
             </li>
           </ol>
           <div className="pcx-foot">
-            <button className="link-btn" onClick={() => setStage(id, '', { toast: `Stopped adding ${name}. It’s back in the list.` })}>
-              Stop, put it back
+            <button className="link-btn" onClick={() => setStage(id, '', { toast: `${name} moved to To add.` })}>
+              Move back to To add
             </button>
             <CantAdd id={id} name={name} link />
           </div>
@@ -178,8 +178,8 @@ export default function ProfileCard({ i, det }: { i: number; det: LeadDetail | n
 
 function UndoBtn({ id, name }: { id: string; name: string }) {
   return (
-    <button className="btn sm ghost-btn" onClick={() => setStage(id, '', { toast: `${name} is back to “Not on Clinket”.` })} title="Back to “Not on Clinket”">
-      <Undo2 size={13} /> Reset
+    <button className="btn sm ghost-btn" onClick={() => setStage(id, '', { toast: `${name} moved to To add.` })} title="Not on Clinket after all">
+      <Undo2 size={13} /> Move back to To add
     </button>
   );
 }

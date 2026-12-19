@@ -37,7 +37,7 @@ export const CHECK = 1; // only a landline, or an email/number shared with other
 export const MISSING = 2; // no email, no phone
 export const READINESS = [
   { label: 'Ready', hint: 'Has an email or mobile number that no other business uses' },
-  { label: 'Check first', hint: 'Only a landline, or contact details shared with other businesses' },
+  { label: 'Landline or shared', hint: 'Only a landline, or contact details shared with other businesses' },
   { label: 'No contact info', hint: 'No email and no phone, so there is nothing to sign in with' },
 ] as const;
 
@@ -122,10 +122,57 @@ export async function exportProfilesCsv(d: Dataset, idx: number[], name: string,
 }
 
 // ---------------------------------------------------------------- actions (with an Undo toast)
+/** The profile part of a lead, to put back on Undo (including whose list it was in). */
+const snapshot = (e: PipelineEntry | undefined) => {
+  const k = stageOf(e) === 'adding' && !claimActive(e) ? '' : ((normStage(e?.k) ?? '') as SetupStage | '');
+  return { k, c: e?.c ?? '', kn: e?.kn ?? '', ...(k && e?.kb ? { kb: e.kb } : {}) };
+};
+
+/** The lists a business can be moved between. */
+export type MoveTarget = 'mine' | 'todo' | 'created' | 'live' | 'skip';
+export const MOVE_LABEL: Record<MoveTarget, string> = { mine: 'My list', todo: 'To add', created: 'Unfinished', live: 'On Clinket', skip: 'Not adding' };
+
+/** Move businesses to another list. Returns the ones that moved (none if cancelled). */
+export function moveTo(d: Dataset, list: number[], to: MoveTarget): number[] {
+  const st = useStore.getState();
+  const entry = (i: number) => st.pipeline[d.id[i]];
+  const listOf = (i: number) => {
+    const e = entry(i);
+    const s = stageOf(e);
+    if (s === 'none' || (s === 'adding' && !claimActive(e))) return 'todo';
+    return s === 'adding' ? (e?.kb === st.me ? 'mine' : 'theirs') : s;
+  };
+  const moving = list.filter((i) => listOf(i) !== to);
+  if (!moving.length) {
+    st.notify(`Already in ${MOVE_LABEL[to]}.`);
+    return [];
+  }
+  const one = moving.length === 1;
+  const n = moving.length.toLocaleString();
+  const theirs = moving.filter((i) => listOf(i) === 'theirs');
+  if (theirs.length) {
+    const who = [...new Set(theirs.map((i) => entry(i)?.kb ?? 'a teammate'))].join(' and ');
+    const what = one ? `${d.name[moving[0]]} is` : `${theirs.length} of these ${theirs.length === 1 ? 'is' : 'are'}`;
+    if (!confirm(`${what} in ${who}’s list right now. Move anyway?`)) return [];
+  }
+  let kn = '';
+  if (to === 'skip') {
+    const why = prompt(`Why aren’t we adding ${one ? d.name[moving[0]] : `these ${n} businesses`}?`, 'Not a fit for Clinket');
+    if (why == null) return [];
+    kn = why.trim();
+  } else if (to === 'live' && !one && !confirm(`Mark ${n} businesses as added to Clinket?\n\nOnly do this if their profiles already exist in Clinket.`)) return [];
+  const before = moving.map((i) => ({ id: d.id[i], patch: snapshot(entry(i)) }));
+  st.bulkUpdate(before.map((b) => b.id), { k: to === 'mine' ? 'adding' : to === 'todo' ? '' : to, kn });
+  st.notify(`${one ? d.name[moving[0]] : `${n} businesses`} moved to ${MOVE_LABEL[to]}.`, () => {
+    for (const b of before) useStore.getState().updateLead(b.id, b.patch);
+  });
+  return moving;
+}
+
 export function setStage(id: string, k: SetupStage | '', opts: { c?: string; kn?: string; toast?: string; next?: boolean } = {}) {
   const st = useStore.getState();
   const prev = st.pipeline[id];
-  const before = { k: (normStage(prev?.k) ?? '') as SetupStage | '', c: prev?.c ?? '', kn: prev?.kn ?? '' };
+  const before = snapshot(prev);
   st.updateLead(id, { k, ...(opts.c !== undefined ? { c: opts.c } : {}), kn: opts.kn ?? (k === 'skip' ? prev?.kn ?? '' : '') }, k === 'skip' && opts.kn ? opts.kn : undefined);
   if (opts.toast) st.notify(opts.toast, () => useStore.getState().updateLead(id, before), opts.next);
 }
@@ -144,14 +191,17 @@ export function nextProfile(skipIdx?: number | null): number | null {
   }
   if (best >= 0) return best;
   const { readiness } = setupInfo(d);
+  let fallback: number | null = null; // only a landline or shared contact details
   for (let k = 0; k < filtered.length; k++) {
     const i = filtered[k];
-    if (i === skipIdx || readiness[i] !== READY) continue;
+    if (i === skipIdx || readiness[i] === MISSING) continue;
     const e = pipeline[d.id[i]];
     const s = stageOf(e);
-    if (s === 'none' || (s === 'adding' && !claimActive(e))) return i;
+    if (s !== 'none' && (s !== 'adding' || claimActive(e))) continue;
+    if (readiness[i] === READY) return i;
+    fallback ??= i;
   }
-  return null;
+  return fallback;
 }
 
 /** Claim the next profile for me and open it. */
@@ -159,7 +209,7 @@ export function startNextProfile(skipIdx?: number | null) {
   const st = useStore.getState();
   const i = nextProfile(skipIdx);
   if (i == null) {
-    st.notify('No more ready businesses in this list. Clear some filters or try the “Check first” list.');
+    st.notify('Nothing left to add with these filters. Remove a filter or pick another city.');
     return;
   }
   setStage(st.dataset!.id[i], 'adding');
@@ -173,7 +223,8 @@ export function countStages(d: Dataset, idx: ArrayLike<number>, pipeline: Pipeli
   const c: StageCounts = { none: 0, adding: 0, created: 0, live: 0, skip: 0, ready: 0, check: 0, missing: 0 };
   for (let k = 0; k < idx.length; k++) {
     const i = idx[k];
-    const s = stageOf(pipeline[d.id[i]]);
+    const e = pipeline[d.id[i]];
+    const s = stageOf(e) === 'adding' && !claimActive(e) ? 'none' : stageOf(e); // a hold that ran out is free again
     c[s]++;
     if (s === 'none') c[(['ready', 'check', 'missing'] as const)[readiness[i]]]++;
   }
