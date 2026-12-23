@@ -5,6 +5,7 @@ import {
   activeClaims, ago, CHECK, claimActive, countStages, exportProfilesCsv, MISSING, MOVE_LABEL, moveTo, profilesBy, READINESS, READY, setupInfo, stageOf, startNextProfile,
   type MoveTarget,
 } from '../lib/setup';
+import { exportProviderImport } from '../lib/providerExport';
 import { LS, useStore } from '../lib/store';
 import { fmt } from '../lib/useLeads';
 import { activeFilterCount } from '../lib/filters';
@@ -161,6 +162,17 @@ export default function Setup({ idx }: { idx: Int32Array }) {
     setBusy('Preparing…');
     try {
       await exportProfilesCsv(d, list, `clinket-profiles-${d.meta.id}-${tab}-${list.length}`, (p) => setBusy(`Preparing… ${Math.round(p * 100)}%`));
+    } finally {
+      setBusy(null);
+    }
+  };
+  // a file for Clinket's provider import: the selection, or the whole of My list
+  const forImport = sel.size ? picked : tab === 'mine' ? rows : visible;
+  const doImportFile = async () => {
+    setBusy('Preparing…');
+    try {
+      const r = await exportProviderImport(d, forImport, `clinket-import-${d.meta.id}-${tab}-${forImport.length}`, (p) => setBusy(`Preparing… ${Math.round(p * 100)}%`));
+      if (r.left) alert(`${fmt(r.count)} businesses are in the file. ${fmt(r.left)} were left out: they have no email or phone, so Clinket can’t import them.`);
     } finally {
       setBusy(null);
     }
@@ -342,6 +354,14 @@ export default function Setup({ idx }: { idx: Int32Array }) {
           )}
           <button className="btn sm" disabled={!!busy || !rows.length} onClick={() => doExport(sel.size ? picked : visible)} title="Business, email, phone, name, website, logo and Clinket ID">
             <Download size={13} /> {busy ?? (sel.size ? `Export ${fmt(sel.size)}` : 'Export this page')}
+          </button>
+          <button
+            className="btn sm"
+            disabled={!!busy || !forImport.length}
+            onClick={doImportFile}
+            title="A .json file to upload in Clinket's Provider import: business, contacts, address, category, services, logo and work photos"
+          >
+            <Download size={13} /> {sel.size ? `Clinket import file (${fmt(sel.size)})` : tab === 'mine' ? 'My list as Clinket import file' : 'This page as Clinket import file'}
           </button>
         </div>
 
