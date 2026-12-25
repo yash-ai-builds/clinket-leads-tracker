@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Check, Eye, ChevronDown, ChevronLeft, ChevronRight, Download, Globe, Mail, Phone, X } from 'lucide-react';
+import { ArrowRight, Check, Eye, Send, ChevronDown, ChevronLeft, ChevronRight, Download, Globe, Mail, Phone, X } from 'lucide-react';
 import { FLAG } from '../lib/data';
 import {
-  activeClaims, ago, CHECK, claimActive, countStages, exportProfilesCsv, MISSING, MOVE_LABEL, moveTo, profilesBy, READINESS, READY, reviewDone, reviewOf, setupInfo, takeReview, stageOf, startNextProfile,
+  activeClaims, ago, CHECK, claimActive, countStages, exportProfilesCsv, MISSING, MOVE_LABEL, moveTo, profilesBy, READINESS, READY, reachingOut, reviewDone, reviewOf, setupInfo, takeForOutreach, takeReview, exportOutreachCsv, stageOf, startNextProfile,
   type MoveTarget,
 } from '../lib/setup';
 import { exportProviderImport } from '../lib/providerExport';
-import { LS, useStore } from '../lib/store';
+import { LS, STATUS_LABEL, useStore } from '../lib/store';
+import { dateIn } from '../lib/outcomes';
 import { fmt } from '../lib/useLeads';
 import { activeFilterCount } from '../lib/filters';
 import { weekStart } from './Home';
@@ -28,7 +29,7 @@ const TABS: { id: Tab; label: string; hint: string }[] = [
 ];
 const TARGETS: MoveTarget[] = ['mine', 'todo', 'created', 'live', 'review', 'skip'];
 const TARGET_ICON = { mine: 'adding', todo: 'none', created: 'created', live: 'live', review: 'live', skip: 'skip' } as const;
-type ReviewView = 'all' | 'review' | 'myreview';
+type ReviewView = 'all' | 'review' | 'myreview' | 'out' | 'myout';
 const PAGE = 25;
 const siteUrl = (w: string) => (/^https?:/i.test(w) ? w : 'https://' + w);
 const siteLabel = (w: string) => w.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
@@ -77,8 +78,12 @@ export default function Setup({ idx }: { idx: Int32Array }) {
       const r = info.readiness[i];
       const t: Tab = s !== 'none' && (s !== 'adding' || claimActive(e)) ? s : r === MISSING ? 'missing' : 'todo';
       if (tab === 'live' && rv !== 'all' && t === 'live' && !kept.has(i)) {
-        const r = reviewOf(e);
-        if (!r || (rv === 'myreview' && r.who !== me)) continue;
+        if (rv === 'out' || rv === 'myout') {
+          if (!reachingOut(e) || (rv === 'myout' && e?.o !== me)) continue;
+        } else {
+          const r = reviewOf(e);
+          if (!r || (rv === 'myreview' && r.who !== me)) continue;
+        }
       }
       if (t === tab || kept.has(i)) (tab === 'todo' && r !== READY ? later : out).push(i);
     }
@@ -160,9 +165,16 @@ export default function Setup({ idx }: { idx: Int32Array }) {
   const reviews = useMemo(() => {
     let all = 0;
     let mineR = 0;
+    let out = 0;
+    let myOut = 0;
     for (let k = 0; k < idx.length; k++) {
-      const r = reviewOf(pipeline[d.id[idx[k]]]);
-      if (r) all++;
+      const e = pipeline[d.id[idx[k]]];
+      if (stageOf(e) !== 'live') continue;
+      if (reviewOf(e)) all++;
+      if (reachingOut(e)) {
+        out++;
+        if (e?.o === me) myOut++;
+      }
     }
     let team = 0;
     for (const e of Object.values(pipeline)) {
@@ -171,7 +183,7 @@ export default function Setup({ idx }: { idx: Int32Array }) {
       team++;
       if (r.who === me) mineR++;
     }
-    return { all, mine: mineR, team };
+    return { all, mine: mineR, team, out, myOut };
   }, [idx, pipeline, d, me]);
   const allOn = visible.length > 0 && visible.every((i) => sel.has(i));
   const picked = [...sel];
@@ -191,7 +203,15 @@ export default function Setup({ idx }: { idx: Int32Array }) {
     }
   };
   // a file for Clinket's provider import: the selection, or the whole of My list
-  const forImport = sel.size ? picked : tab === 'mine' ? rows : visible;
+  const forImport = sel.size ? picked : tab === 'mine' || (tab === 'live' && rv === 'myout') ? rows : visible;
+  const doOutreachFile = async () => {
+    setBusy('Preparing…');
+    try {
+      await exportOutreachCsv(d, forImport, `clinket-outreach-${d.meta.id}-${forImport.length}`, (p) => setBusy(`Preparing… ${Math.round(p * 100)}%`));
+    } finally {
+      setBusy(null);
+    }
+  };
   const doImportFile = async () => {
     setBusy('Preparing…');
     try {
@@ -221,6 +241,11 @@ export default function Setup({ idx }: { idx: Int32Array }) {
           {reviews.mine > 0 && !(tab === 'live' && rv === 'myreview') && (
             <button className="btn" onClick={() => pickTab('live', 'myreview')} title="Businesses on Clinket you’re checking after the import">
               <Eye size={14} /> My reviews · {fmt(reviews.mine)}
+            </button>
+          )}
+          {reviews.myOut > 0 && !(tab === 'live' && rv === 'myout') && (
+            <button className="btn" onClick={() => pickTab('live', 'myout')} title="Businesses on Clinket you’re messaging on Instagram or Facebook">
+              <Send size={14} /> My outreach · {fmt(reviews.myOut)}
             </button>
           )}
           <button className="btn lime big" onClick={() => startNextProfile()} disabled={!c.ready && !c.check && !myOpen.length} title={myOpen.length ? 'Opens the next business in your list' : 'Takes the best business nobody is working on'}>
@@ -351,20 +376,28 @@ export default function Setup({ idx }: { idx: Int32Array }) {
           ))}
         </div>
         <div className="tab-hint">{TABS.find((t) => t.id === tab)!.hint}.</div>
-        {tab === 'live' && (reviews.all > 0 || rv !== 'all') && (
+        {tab === 'live' && (
           <div className="rv-chips">
             {(
               [
                 ['all', 'All', count.live],
                 ['review', 'Needs review', reviews.all],
                 ['myreview', 'My reviews', reviews.mine],
+                ['out', 'Reaching out', reviews.out],
+                ['myout', 'My outreach', reviews.myOut],
               ] as const
             ).map(([v, label, n]) => (
-              <button key={v} className={rv === v ? 'on' : ''} onClick={() => setRv(v)}>
-                {v !== 'all' && <Eye size={12} />} {label} <span className="num">{fmt(n)}</span>
+              <button key={v} className={`${rv === v ? 'on' : ''} ${v === 'out' || v === 'myout' ? 'rv-out' : ''}`} onClick={() => setRv(v)}>
+                {v === 'review' || v === 'myreview' ? <Eye size={12} /> : v !== 'all' && <Send size={12} />} {label} <span className="num">{fmt(n)}</span>
               </button>
             ))}
-            <span className="tiny">Held for review in Clinket’s import. Take one, check it in Clinket, then press Review done.</span>
+            <span className="tiny">
+              {rv === 'review' || rv === 'myreview'
+                ? 'Held for review in Clinket’s import. Take one, check it in Clinket, then press Review done.'
+                : rv === 'out' || rv === 'myout'
+                  ? 'Being messaged on Instagram or Facebook. Press Messaged once you’ve sent the first message.'
+                  : 'Select businesses, then Take for outreach to message them yourself.'}
+            </span>
           </div>
         )}
 
@@ -385,7 +418,12 @@ export default function Setup({ idx }: { idx: Int32Array }) {
                   <Eye size={13} /> Needs review
                 </button>
               )}
-              {tab === 'live' && rv !== 'all' && (
+              {tab === 'live' && rv !== 'myout' && (
+                <button className="btn sm lime" onClick={() => takeForOutreach(d, picked) && setSel(new Set())} title="Puts your name on them with status To contact, so nobody else messages them too">
+                  <Send size={13} /> Take for outreach
+                </button>
+              )}
+              {tab === 'live' && (rv === 'review' || rv === 'myreview') && (
                 <button className="btn sm good" onClick={() => moveSelected('live')} title="Checked and fixed in Clinket">
                   <Check size={13} /> Review done
                 </button>
@@ -420,6 +458,16 @@ export default function Setup({ idx }: { idx: Int32Array }) {
           <button className="btn sm" disabled={!!busy || !rows.length} onClick={() => doExport(sel.size ? picked : visible)} title="Business, email, phone, name, website, logo and Clinket ID">
             <Download size={13} /> {busy ?? (sel.size ? `Export ${fmt(sel.size)}` : 'Export this page')}
           </button>
+          {tab === 'live' && (
+            <button
+              className="btn sm"
+              disabled={!!busy || !forImport.length}
+              onClick={doOutreachFile}
+              title="A CSV for Claude Duet: website, Instagram, Facebook, services, hours and description, to research each business and write a first message"
+            >
+              <Download size={13} /> {sel.size ? `Outreach list (${fmt(sel.size)})` : rv === 'myout' ? 'My outreach as list for Duet' : 'This page as outreach list'}
+            </button>
+          )}
           <button
             className="btn sm"
             disabled={!!busy || !forImport.length}
@@ -480,6 +528,8 @@ export default function Setup({ idx }: { idx: Int32Array }) {
                       </a>
                     ) : null}
                     {d.flags[i] & FLAG.photos ? <span className="tiny" style={{ whiteSpace: 'nowrap' }}>Work photos</span> : null}
+                    {tab === 'live' && d.flags[i] & FLAG.instagram ? <span className="tiny">Instagram</span> : null}
+                    {tab === 'live' && d.flags[i] & FLAG.facebook ? <span className="tiny">Facebook</span> : null}
                   </div>
                 </div>
                 <span className="cts">
@@ -498,6 +548,21 @@ export default function Setup({ idx }: { idx: Int32Array }) {
                       <Eye size={12} /> {rev.who ? (rev.who === me ? 'You’re reviewing' : `${rev.who} reviewing`) : 'Needs review'}
                       {rev.why && <span className="rv-why">{rev.why}</span>}
                     </span>
+                  )}
+                  {s === 'live' && reachingOut(e) && (
+                    <span className="rv-badge rv-outb" title={`Outreach: ${STATUS_LABEL[e!.s]}, by ${e!.o === me ? 'you' : e!.o}`}>
+                      <Send size={12} /> {e!.o === me ? 'You’re reaching out' : `${e!.o} reaching out`}
+                      <span className="rv-why">{STATUS_LABEL[e!.s]}</span>
+                    </span>
+                  )}
+                  {s === 'live' && reachingOut(e) && e!.o === me && e!.s === 'queued' && (
+                    <button
+                      className="btn sm"
+                      onClick={(ev) => (ev.stopPropagation(), useStore.getState().updateLead(d.id[i], { s: 'contacted', f: dateIn(3) }, 'Messaged on social media'))}
+                      title="You’ve sent the first message. Sets status Contacted and a follow-up in 3 days"
+                    >
+                      <Check size={13} /> Messaged
+                    </button>
                   )}
                   {rev && rev.who !== me && (
                     <button className="btn sm" onClick={(ev) => (ev.stopPropagation(), takeReview(d.id[i]))} title="Put this review under your name so the team knows you’re on it">

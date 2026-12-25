@@ -704,3 +704,6 @@ button.sync { background: var(--surface); cursor: pointer; font-family: inherit;
 .rv-badge svg { vertical-align: -2px; margin-right: 4px; }
 .rv-badge .rv-why { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
 .pcx-review { background: #fff3d6; border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 13px; color: #5c3a00; }
+.rv-chips button.rv-out.on { border-color: #3a7fc9; background: #e7f0fb; color: #174f93; }
+.rv-chips button.rv-out.on .num { color: #174f93; }
+.rv-badge.rv-outb { color: #174f93; background: #e7f0fb; }

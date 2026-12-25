@@ -2,7 +2,7 @@
 // Separate from outreach (status): a profile can be made without contacting the business.
 import { FLAG, loadDetails, type Dataset, type LeadDetail } from './data';
 import { download } from './export';
-import { useStore, type Pipeline, type PipelineEntry } from './store';
+import { STATUS_LABEL, useStore, type Pipeline, type PipelineEntry } from './store';
 
 // ---------------------------------------------------------------- stages
 // adding  = someone is making it right now (claimed, so nobody else does it too)
@@ -147,6 +147,51 @@ export async function exportProfilesCsv(d: Dataset, idx: number[], name: string,
     const f = profileDetails(d, i, det.get(d.id[i]));
     const e = pipeline[d.id[i]];
     rows.push([f.business, f.email, f.phone, f.dial, f.country, f.first, f.last, d.cities[d.city[i]] ?? '', d.cats[d.cat[i]].label, d.website[i], d.logo.get(i) ?? '', STAGE[stageOf(e)].label, e?.c ?? '', d.id[i]].map(esc).join(','));
+  }
+  download(`${name}.csv`, rows.join('\r\n'));
+}
+
+// ---------------------------------------------------------------- reaching out (outreach on businesses already on Clinket)
+/** Someone is reaching out to them: they have an owner and the outreach isn't finished. */
+export const reachingOut = (e: PipelineEntry | undefined) => !!e?.o && (e.s === 'queued' || e.s === 'contacted' || e.s === 'interested');
+
+/** Take businesses for outreach: my name on them, status To contact. Returns how many. */
+export function takeForOutreach(d: Dataset, list: number[]): number {
+  const st = useStore.getState();
+  const free = list.filter((i) => !reachingOut(st.pipeline[d.id[i]]) || st.pipeline[d.id[i]]?.o !== st.me);
+  const theirs = free.filter((i) => reachingOut(st.pipeline[d.id[i]]));
+  if (theirs.length && !confirm(`${theirs.length === 1 ? d.name[theirs[0]] + ' is' : theirs.length + ' of these are'} already being contacted by ${[...new Set(theirs.map((i) => st.pipeline[d.id[i]]?.o))].join(' and ')}. Take over?`)) return 0;
+  if (!free.length) {
+    st.notify('You’re already reaching out to these.');
+    return 0;
+  }
+  const before = free.map((i) => ({ id: d.id[i], s: st.pipeline[d.id[i]]?.s ?? 'new', o: st.pipeline[d.id[i]]?.o ?? '' }));
+  st.bulkUpdate(before.map((b) => b.id), { s: 'queued', o: st.me });
+  st.notify(`${free.length === 1 ? d.name[free[0]] : free.length + ' businesses'} taken for outreach.`, () => {
+    for (const b of before) useStore.getState().updateLead(b.id, { s: b.s, o: b.o });
+  });
+  return free.length;
+}
+
+/** A list for Claude Duet to research and write a first message for each business. */
+export async function exportOutreachCsv(d: Dataset, idx: number[], name: string, onProgress?: (p: number) => void) {
+  const det = await loadDetails(d, idx.map((i) => d.id[i]), onProgress);
+  const pipeline = useStore.getState().pipeline;
+  const header = ['lead_id', 'business', 'category', 'subcategory', 'area', 'city', 'website', 'instagram', 'facebook', 'email', 'phone', 'rating', 'reviews', 'hours', 'services', 'description', 'has_logo', 'has_work_photos', 'clinket_profile', 'outreach_status', 'outreach_owner'];
+  const rows = [header.join(',')];
+  for (const i of idx) {
+    const x = det.get(d.id[i]);
+    const e = pipeline[d.id[i]];
+    rows.push(
+      [
+        d.id[i], d.name[i], d.cats[d.cat[i]].label, d.sub[i] >= 0 ? d.subs[d.sub[i]] : '', d.area[i] >= 0 ? d.areas[d.area[i]] : '', d.cities[d.city[i]] ?? '',
+        d.website[i], x?.instagram ?? '', x?.facebook ?? '', d.email[i], d.phone[i],
+        Number.isNaN(d.rating[i]) ? '' : d.rating[i].toFixed(1), d.reviews[i] >= 0 ? d.reviews[i] : '',
+        x?.hours ?? '', (x?.services ?? []).join('; '), x?.desc ?? '',
+        d.flags[i] & FLAG.logo ? 'yes' : 'no', d.flags[i] & FLAG.photos ? 'yes' : 'no',
+        STAGE[stageOf(e)].label, e?.s ? STATUS_LABEL[e.s] : 'New', e?.o ?? '',
+      ].map(esc).join(','),
+    );
   }
   download(`${name}.csv`, rows.join('\r\n'));
 }
