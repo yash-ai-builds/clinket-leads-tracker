@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Globe, Mail, Phone, X } from 'lucide-react';
+import { ArrowRight, Check, Eye, ChevronDown, ChevronLeft, ChevronRight, Download, Globe, Mail, Phone, X } from 'lucide-react';
 import { FLAG } from '../lib/data';
 import {
-  activeClaims, ago, CHECK, claimActive, countStages, exportProfilesCsv, MISSING, MOVE_LABEL, moveTo, profilesBy, READINESS, READY, setupInfo, stageOf, startNextProfile,
+  activeClaims, ago, CHECK, claimActive, countStages, exportProfilesCsv, MISSING, MOVE_LABEL, moveTo, profilesBy, READINESS, READY, reviewDone, reviewOf, setupInfo, takeReview, stageOf, startNextProfile,
   type MoveTarget,
 } from '../lib/setup';
 import { exportProviderImport } from '../lib/providerExport';
@@ -26,8 +26,9 @@ const TABS: { id: Tab; label: string; hint: string }[] = [
   { id: 'skip', label: 'Not adding', hint: 'Closed, not a fit or wrong details' },
   { id: 'missing', label: 'No contact info', hint: 'No email and no phone' },
 ];
-const TARGETS: MoveTarget[] = ['mine', 'todo', 'created', 'live', 'skip'];
-const TARGET_ICON = { mine: 'adding', todo: 'none', created: 'created', live: 'live', skip: 'skip' } as const;
+const TARGETS: MoveTarget[] = ['mine', 'todo', 'created', 'live', 'review', 'skip'];
+const TARGET_ICON = { mine: 'adding', todo: 'none', created: 'created', live: 'live', review: 'live', skip: 'skip' } as const;
+type ReviewView = 'all' | 'review' | 'myreview';
 const PAGE = 25;
 const siteUrl = (w: string) => (/^https?:/i.test(w) ? w : 'https://' + w);
 const siteLabel = (w: string) => w.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
@@ -57,6 +58,7 @@ export default function Setup({ idx }: { idx: Int32Array }) {
   const mine = week.by.get(me)?.made ?? 0;
   const myOpen = claims.filter((x) => x.who === me);
   const [tab, setTab] = useState<Tab>(myOpen.length ? 'mine' : 'todo');
+  const [rv, setRv] = useState<ReviewView>('all'); // On Clinket: everything, or only the ones that need a review
   const scores = useStore((s) => s.scores)!;
 
   const rows = useMemo(() => {
@@ -74,13 +76,17 @@ export default function Setup({ idx }: { idx: Int32Array }) {
       const s = stageOf(e);
       const r = info.readiness[i];
       const t: Tab = s !== 'none' && (s !== 'adding' || claimActive(e)) ? s : r === MISSING ? 'missing' : 'todo';
+      if (tab === 'live' && rv !== 'all' && t === 'live' && !kept.has(i)) {
+        const r = reviewOf(e);
+        if (!r || (rv === 'myreview' && r.who !== me)) continue;
+      }
       if (t === tab || kept.has(i)) (tab === 'todo' && r !== READY ? later : out).push(i);
     }
     if (tab === 'todo') return out.concat(later);
     // queues: best score first (idx is sorted); everything else: most recent first
     if (tab === 'adding' || tab === 'created' || tab === 'live' || tab === 'skip') out.sort((a, b) => (pipeline[d.id[b]]?.ku ?? 0) - (pipeline[d.id[a]]?.ku ?? 0));
     return out;
-  }, [idx, pipeline, d, info, tab, kept, claims, me, scores]);
+  }, [idx, pipeline, d, info, tab, kept, claims, me, scores, rv]);
 
   // a new list (other filters or tab) starts at page 1 (saving a change must not reset it)
   const lastFilters = useRef(filters);
@@ -91,7 +97,7 @@ export default function Setup({ idx }: { idx: Int32Array }) {
     setPage(0);
     setKept(new Set());
     setSel(new Set());
-  }, [d, filters, tab]);
+  }, [d, filters, tab, rv]);
 
   // city and category pickers: counts follow the other pick
   const pickOpts = useMemo(() => {
@@ -150,13 +156,31 @@ export default function Setup({ idx }: { idx: Int32Array }) {
     return { live, created };
   }, [pipeline]);
 
+  // On Clinket, needs review: in these filters, and mine across the whole team list
+  const reviews = useMemo(() => {
+    let all = 0;
+    let mineR = 0;
+    for (let k = 0; k < idx.length; k++) {
+      const r = reviewOf(pipeline[d.id[idx[k]]]);
+      if (r) all++;
+    }
+    let team = 0;
+    for (const e of Object.values(pipeline)) {
+      const r = reviewOf(e);
+      if (!r) continue;
+      team++;
+      if (r.who === me) mineR++;
+    }
+    return { all, mine: mineR, team };
+  }, [idx, pipeline, d, me]);
   const allOn = visible.length > 0 && visible.every((i) => sel.has(i));
   const picked = [...sel];
   const nf = activeFilterCount(filters);
   const pct = Math.min(100, Math.round((week.total / Math.max(1, goal)) * 100));
 
-  const pickTab = (t: Tab) => {
+  const pickTab = (t: Tab, view: ReviewView = 'all') => {
     setTab(t);
+    setRv(view);
   };
   const doExport = async (list: number[]) => {
     setBusy('Preparing…');
@@ -192,6 +216,11 @@ export default function Setup({ idx }: { idx: Int32Array }) {
           {myOpen.length > 0 && tab !== 'mine' && (
             <button className="btn" onClick={() => pickTab('mine')} title="Businesses you took and haven’t finished">
               My list · {fmt(myOpen.length)}
+            </button>
+          )}
+          {reviews.mine > 0 && !(tab === 'live' && rv === 'myreview') && (
+            <button className="btn" onClick={() => pickTab('live', 'myreview')} title="Businesses on Clinket you’re checking after the import">
+              <Eye size={14} /> My reviews · {fmt(reviews.mine)}
             </button>
           )}
           <button className="btn lime big" onClick={() => startNextProfile()} disabled={!c.ready && !c.check && !myOpen.length} title={myOpen.length ? 'Opens the next business in your list' : 'Takes the best business nobody is working on'}>
@@ -276,7 +305,17 @@ export default function Setup({ idx }: { idx: Int32Array }) {
             <StageIcon k="live" size={13} /> On Clinket
           </div>
           <b className="num">{fmt(onClinket.live)}</b>
-          <span className="tiny">{fmt(onClinket.created)} unfinished</span>
+          <span className="tiny">
+            {fmt(onClinket.created)} unfinished
+            {reviews.team > 0 && (
+              <>
+                {' · '}
+                <button className="link-btn" onClick={() => pickTab('live', 'review')}>
+                  {fmt(reviews.team)} need review
+                </button>
+              </>
+            )}
+          </span>
         </div>
         <div className="card gs-tile gs-claims">
           <div className="gs-k">
@@ -312,6 +351,22 @@ export default function Setup({ idx }: { idx: Int32Array }) {
           ))}
         </div>
         <div className="tab-hint">{TABS.find((t) => t.id === tab)!.hint}.</div>
+        {tab === 'live' && (reviews.all > 0 || rv !== 'all') && (
+          <div className="rv-chips">
+            {(
+              [
+                ['all', 'All', count.live],
+                ['review', 'Needs review', reviews.all],
+                ['myreview', 'My reviews', reviews.mine],
+              ] as const
+            ).map(([v, label, n]) => (
+              <button key={v} className={rv === v ? 'on' : ''} onClick={() => setRv(v)}>
+                {v !== 'all' && <Eye size={12} />} {label} <span className="num">{fmt(n)}</span>
+              </button>
+            ))}
+            <span className="tiny">Held for review in Clinket’s import. Take one, check it in Clinket, then press Review done.</span>
+          </div>
+        )}
 
         <div className="setup-tools" ref={listTop}>
           <label className="toggle">
@@ -323,6 +378,16 @@ export default function Setup({ idx }: { idx: Int32Array }) {
               {tab !== 'live' && (
                 <button className="btn sm good" onClick={() => moveSelected('live')}>
                   <Check size={13} /> Mark as added
+                </button>
+              )}
+              {tab === 'live' && rv === 'all' && (
+                <button className="btn sm" onClick={() => moveSelected('review')} title="Clinket’s import held them for review">
+                  <Eye size={13} /> Needs review
+                </button>
+              )}
+              {tab === 'live' && rv !== 'all' && (
+                <button className="btn sm good" onClick={() => moveSelected('live')} title="Checked and fixed in Clinket">
+                  <Check size={13} /> Review done
                 </button>
               )}
               {tab === 'todo' && (
@@ -371,7 +436,8 @@ export default function Setup({ idx }: { idx: Int32Array }) {
             const s = stageOf(e);
             const stale = s === 'adding' && !claimActive(e);
             const busyOther = s === 'adding' && !stale && e?.kb !== me;
-            const list = s === 'none' || stale ? 'todo' : s === 'adding' ? (busyOther ? null : 'mine') : s;
+            const rev = reviewOf(e);
+            const list = s === 'none' || stale ? 'todo' : s === 'adding' ? (busyOther ? null : 'mine') : rev ? 'review' : s;
             const web = d.website[i];
             return (
               <div key={i} className={`su-row ${sel.has(i) ? 'sel' : ''} ${kept.has(i) && s === 'live' ? 'done' : ''}`} onClick={() => set({ selected: i })}>
@@ -426,7 +492,23 @@ export default function Setup({ idx }: { idx: Int32Array }) {
                 </span>
                 <span className="sk">
                   {/* the tab already says where it is: only show the badge when that isn't obvious */}
-                  {list !== tab && list !== 'todo' && <ProfileBadge id={d.id[i]} />}
+                  {list !== tab && list !== 'todo' && list !== 'review' && <ProfileBadge id={d.id[i]} />}
+                  {rev && (
+                    <span className="rv-badge" title={`Needs review: ${rev.why || 'no reason given'}${rev.who ? `. ${rev.who === me ? 'You are' : rev.who + ' is'} checking it` : '. Nobody has taken it yet'}`}>
+                      <Eye size={12} /> {rev.who ? (rev.who === me ? 'You’re reviewing' : `${rev.who} reviewing`) : 'Needs review'}
+                      {rev.why && <span className="rv-why">{rev.why}</span>}
+                    </span>
+                  )}
+                  {rev && rev.who !== me && (
+                    <button className="btn sm" onClick={(ev) => (ev.stopPropagation(), takeReview(d.id[i]))} title="Put this review under your name so the team knows you’re on it">
+                      Take review
+                    </button>
+                  )}
+                  {rev && rev.who === me && (
+                    <button className="btn sm good" onClick={(ev) => (ev.stopPropagation(), reviewDone(d.id[i], d.name[i]))} title="Checked and fixed in Clinket: back to plain On Clinket">
+                      <Check size={13} /> Review done
+                    </button>
+                  )}
                   {list === 'todo' && (
                     <button className="btn sm" onClick={(ev) => (ev.stopPropagation(), move([i], 'mine'))} title="Put it in your list so nobody else adds it">
                       Take
@@ -460,7 +542,7 @@ export default function Setup({ idx }: { idx: Int32Array }) {
               </button>
             </div>
           )}
-          {!rows.length && <div className="empty">{EMPTY[tab]}</div>}
+          {!rows.length && <div className="empty">{tab === 'live' && rv !== 'all' ? (rv === 'myreview' ? 'You’re not reviewing any. Take one from Needs review.' : 'Nothing needs a review.') : EMPTY[tab]}</div>}
         </div>
       </div>
     </div>

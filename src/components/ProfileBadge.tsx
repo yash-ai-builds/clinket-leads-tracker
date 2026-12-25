@@ -1,5 +1,5 @@
 import { Ban, Hourglass, PencilLine } from 'lucide-react';
-import { claimActive, STAGE, stageOf, type Stage } from '../lib/setup';
+import { claimActive, reviewOf, STAGE, stageOf, type Stage } from '../lib/setup';
 import { useStore, type PipelineEntry } from '../lib/store';
 import ClinketMark from './ClinketMark';
 
@@ -25,6 +25,8 @@ function label(k: Stage, e: PipelineEntry | undefined, me: string) {
     if (!claimActive(e)) return 'Not on Clinket (start abandoned)';
     return e?.kb === me ? 'You’re adding this' : `${e?.kb ?? 'Someone'} is adding`;
   }
+  const r = reviewOf(e);
+  if (r) return `On Clinket, needs review${r.who ? ` (${r.who === me ? 'you' : r.who})` : ''}`;
   return STAGE[k].label;
 }
 
@@ -41,7 +43,7 @@ export default function ProfileBadge({ id, mode = 'pill', hideNone = false, quie
   if (k === 'adding' && !claimActive(e)) k = 'none';
   if (hideNone && k === 'none') return null;
   const text = label(k, e, me);
-  const tip = `Clinket profile: ${text}${e?.c ? ` · ID ${e.c}` : ''}${k === 'skip' && e?.kn ? ` · ${e.kn}` : ''}`;
+  const tip = `Clinket profile: ${text}${e?.c ? ` · ID ${e.c}` : ''}${(k === 'skip' || reviewOf(e)) && e?.kn ? ` · ${reviewOf(e)?.why || e.kn}` : ''}`;
   if (mode === 'icon' || (quietNone && k === 'none'))
     return (
       <span className={`pb-icon pb-${k}`} title={tip} aria-label={tip}>

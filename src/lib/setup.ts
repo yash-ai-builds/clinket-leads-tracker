@@ -28,6 +28,36 @@ export const stageOf = (e: PipelineEntry | undefined): Stage => normStage(e?.k) 
 export const CLAIM_MS = 3 * 24 * 3600 * 1000;
 export const claimActive = (e: PipelineEntry | undefined) => stageOf(e) === 'adding' && Date.now() - (e?.ku ?? 0) < CLAIM_MS;
 
+// ---------------------------------------------------------------- needs review (a sub-status of On Clinket)
+// The profile exists in Clinket, but Clinket's import held it for a person to check. It stays On Clinket;
+// the note says why, and who is checking it: 'Needs review: why' or 'Needs review [who]: why'.
+export const REVIEW_REASONS = ['Photos need a look', 'The AI was not sure enough to publish', 'Details need checking'];
+const REVIEW_RE = /^Needs review(?: \[(.+?)\])?: ?([\s\S]*)$/;
+export function reviewOf(e: PipelineEntry | undefined): { who?: string; why: string } | null {
+  if (stageOf(e) !== 'live' || !e?.kn) return null;
+  const m = REVIEW_RE.exec(e.kn);
+  return m ? { who: m[1] || undefined, why: m[2].trim() } : null;
+}
+export const reviewNote = (why: string, who?: string) => `Needs review${who ? ` [${who.replace(/[[\]]/g, '')}]` : ''}: ${why.trim()}`.slice(0, 1000);
+
+/** Put a business I've marked as needing review under my name, or take it over. */
+export function takeReview(id: string) {
+  const st = useStore.getState();
+  const r = reviewOf(st.pipeline[id]);
+  if (!r) return;
+  if (r.who && r.who !== st.me && !confirm(`${r.who} is reviewing this one. Take it over?`)) return;
+  const before = st.pipeline[id]?.kn ?? '';
+  st.updateLead(id, { kn: reviewNote(r.why, st.me) }, 'Took the review');
+  st.notify('It’s yours to review. Move it to On Clinket when it’s sorted.', () => useStore.getState().updateLead(id, { kn: before }));
+}
+/** The review is sorted: back to plain On Clinket. */
+export function reviewDone(id: string, name: string) {
+  const st = useStore.getState();
+  const before = st.pipeline[id]?.kn ?? '';
+  st.updateLead(id, { kn: '' }, 'Review done');
+  st.notify(`${name} is on Clinket, review done.`, () => useStore.getState().updateLead(id, { kn: before }));
+}
+
 export const SKIP_REASONS = ['Closed or moved', 'Not a fit for Clinket', 'Contact details are wrong', 'Duplicate of another business'];
 
 // ---------------------------------------------------------------- readiness
@@ -129,8 +159,8 @@ const snapshot = (e: PipelineEntry | undefined) => {
 };
 
 /** The lists a business can be moved between. */
-export type MoveTarget = 'mine' | 'todo' | 'created' | 'live' | 'skip';
-export const MOVE_LABEL: Record<MoveTarget, string> = { mine: 'My list', todo: 'To add', created: 'Unfinished', live: 'On Clinket', skip: 'Not adding' };
+export type MoveTarget = 'mine' | 'todo' | 'created' | 'live' | 'review' | 'skip';
+export const MOVE_LABEL: Record<MoveTarget, string> = { mine: 'My list', todo: 'To add', created: 'Unfinished', live: 'On Clinket', review: 'On Clinket, needs review', skip: 'Not adding' };
 
 /** Move businesses to another list. Returns the ones that moved (none if cancelled). */
 export function moveTo(d: Dataset, list: number[], to: MoveTarget): number[] {
@@ -140,6 +170,7 @@ export function moveTo(d: Dataset, list: number[], to: MoveTarget): number[] {
     const e = entry(i);
     const s = stageOf(e);
     if (s === 'none' || (s === 'adding' && !claimActive(e))) return 'todo';
+    if (s === 'live' && reviewOf(e)) return 'review';
     return s === 'adding' ? (e?.kb === st.me ? 'mine' : 'theirs') : s;
   };
   const moving = list.filter((i) => listOf(i) !== to);
@@ -160,9 +191,13 @@ export function moveTo(d: Dataset, list: number[], to: MoveTarget): number[] {
     const why = prompt(`Why aren’t we adding ${one ? d.name[moving[0]] : `these ${n} businesses`}?`, 'Not a fit for Clinket');
     if (why == null) return [];
     kn = why.trim();
-  } else if (to === 'live' && !one && !confirm(`Mark ${n} businesses as added to Clinket?\n\nOnly do this if their profiles already exist in Clinket.`)) return [];
+  } else if (to === 'review') {
+    const why = prompt(`Why does ${one ? d.name[moving[0]] : `each of these ${n}`} need a review? (Clinket’s import says why under Reasons.)`, REVIEW_REASONS[0]);
+    if (why == null) return [];
+    kn = reviewNote(why || REVIEW_REASONS[2]);
+  } else if (to === 'live' && !one && moving.some((i) => listOf(i) !== 'review') && !confirm(`Mark ${n} businesses as added to Clinket?\n\nOnly do this if their profiles already exist in Clinket.`)) return [];
   const before = moving.map((i) => ({ id: d.id[i], patch: snapshot(entry(i)) }));
-  st.bulkUpdate(before.map((b) => b.id), { k: to === 'mine' ? 'adding' : to === 'todo' ? '' : to, kn });
+  st.bulkUpdate(before.map((b) => b.id), { k: to === 'mine' ? 'adding' : to === 'todo' ? '' : to === 'review' ? 'live' : to, kn });
   st.notify(`${one ? d.name[moving[0]] : `${n} businesses`} moved to ${MOVE_LABEL[to]}.`, () => {
     for (const b of before) useStore.getState().updateLead(b.id, b.patch);
   });

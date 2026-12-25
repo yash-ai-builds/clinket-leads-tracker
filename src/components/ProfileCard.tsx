@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, ChevronDown, Copy, Hand, Undo2 } from 'lucide-react';
 import type { LeadDetail } from '../lib/data';
-import { ago, claimActive, CHECK, MISSING, profileDetails, READINESS, setStage, setupInfo, SKIP_REASONS, STAGE, stageOf, startNextProfile } from '../lib/setup';
+import { ago, claimActive, CHECK, MISSING, profileDetails, READINESS, reviewDone, reviewNote, reviewOf, REVIEW_REASONS, setStage, setupInfo, takeReview, SKIP_REASONS, STAGE, stageOf, startNextProfile } from '../lib/setup';
 import { useStore } from '../lib/store';
 import ProfileBadge from './ProfileBadge';
 
@@ -148,8 +148,9 @@ export default function ProfileCard({ i, det }: { i: number; det: LeadDetail | n
                 · ID <b className="num">{e.c}</b>
               </>
             ) : null}
-            {e?.kn ? ` · ${e.kn}` : ''}.
+            {e?.kn && !reviewOf(e) ? ` · ${e.kn}` : ''}.
           </p>
+          <ReviewBox id={id} name={name} />
           <div className="pcx-acts">
             <button className="btn sm lime" onClick={() => startNextProfile(i)}>
               Start next profile <ArrowRight size={14} />
@@ -173,6 +174,41 @@ export default function ProfileCard({ i, det }: { i: number; det: LeadDetail | n
         </>
       )}
     </section>
+  );
+}
+
+/** On Clinket, but Clinket's import held it for a person to check. */
+function ReviewBox({ id, name }: { id: string; name: string }) {
+  const e = useStore((s) => s.pipeline[id]);
+  const me = useStore((s) => s.me);
+  const r = reviewOf(e);
+  if (!r) {
+    const mark = () => {
+      const why = prompt(`Why does ${name} need a review? (Clinket’s import says why under Reasons.)`, REVIEW_REASONS[0]);
+      if (why == null) return;
+      useStore.getState().updateLead(id, { kn: reviewNote(why || REVIEW_REASONS[2]) }, 'Needs review');
+    };
+    return (
+      <button className="link-btn" style={{ fontSize: 12.5 }} onClick={mark} title="Clinket’s import held it for review">
+        Clinket is holding it for review?
+      </button>
+    );
+  }
+  return (
+    <div className="pcx-review">
+      <b>Needs review</b>
+      {r.why ? `: ${r.why}` : ''}. {r.who ? <>{r.who === me ? 'You are' : <b>{r.who} is</b>} checking it.</> : 'Nobody has taken it yet.'}
+      <div className="pcx-acts" style={{ marginTop: 6 }}>
+        {r.who !== me && (
+          <button className="btn sm" onClick={() => takeReview(id)}>
+            Take review
+          </button>
+        )}
+        <button className="btn sm good" onClick={() => reviewDone(id, name)} title="Checked and fixed in Clinket">
+          <Check size={13} /> Review done
+        </button>
+      </div>
+    </div>
   );
 }
 
